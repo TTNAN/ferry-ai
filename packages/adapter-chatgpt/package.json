@@ -1,0 +1,19 @@
+{
+  "name": "@ferry/adapter-chatgpt",
+  "version": "0.0.1",
+  "description": "Ferry adapter for ChatGPT (web): extract via backend-api, inject via composer + upload.",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@ferry/core": "*"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  }
+}

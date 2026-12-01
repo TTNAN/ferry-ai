@@ -1,0 +1,47 @@
+# Ferry
+
+**Take this chat to another AI.**
+
+You're mid-conversation with ChatGPT and the answers aren't cutting it. Ferry packs up that exact conversation, messages, attachments, branches, and carries it to Claude, Gemini, DeepSeek, Kimi, or wherever you want to continue. One click to take it away, one click to keep going.
+
+## The user flow
+
+1. **Take away.** On any supported AI chat page, click the Ferry icon in your browser toolbar, then "Take this chat". Ferry reads the conversation through the platform's own web API (the same one the page uses), in your browser, on your login. Nothing is uploaded anywhere.
+2. **Check.** Ferry shows a receipt: "42 messages, 3 attachments, 2 branches, verified." The verification is a real round-trip check, not a vibes-based claim.
+3. **Continue.** Pick a target. Ferry opens it and injects your conversation as a structured archive attachment plus a short handoff prompt. The new AI picks up where you left off.
+4. **Optional: bring memory.** A checkbox adds your long-term memory (custom instructions, saved memories) to the transfer.
+
+## Platform tiers and rollout
+
+| Tier | Platforms | Status |
+|---|---|---|
+| v0.1 | ChatGPT, Claude, Gemini | planned |
+| v0.2 | DeepSeek, Kimi, Doubao, Yuanbao | planned |
+| v0.3 | Grok, Qwen, ERNIE (Wenxiaoyan), Lingguang; local-client imports (Cherry Studio, Chatbox) | planned |
+| Agent platforms | Meta Muse, Hark | via official export + memory injection (see Honest limits) |
+| Pro track | Antigravity, Claude Code, Codex (local session files) | later |
+
+## Honest limits
+
+- **Web injection is reference material, not real history.** No web AI lets a third party import a conversation as genuine chat turns. Ferry hands the target a complete, verifiable archive of your conversation; the model treats it as context, not memory. True turn-for-turn replay is only possible through API clients, which is a later, separate mode.
+- **Muse and Hark are different beasts.** They are persistent-memory agents, not per-conversation chats. Their official exports are account-wide and their terms bar automated scraping, so Ferry's path there is: official export, local parsing, you pick what travels. No exceptions.
+- **Platforms change without notice.** Adapters can break when a site updates. The adapter test harness exists so the community catches this fast.
+
+## Privacy stance
+
+Ferry is **local-only**. No servers, no accounts, no telemetry, no analytics. Your conversations never leave your machine unless you click "Continue" and Ferry places them into the target AI you chose. Every adapter is open source and auditable.
+
+## Repository layout
+
+- `packages/core` - the `.aictx` interchange format (schema + verifier)
+- `packages/adapter-chatgpt` - the first adapter (capture + inject)
+- `apps/extension` - the browser extension shell (WXT)
+- `docs/ARCHITECTURE.md` - how core, adapters and verification fit together
+
+## Status
+
+Early scaffold. Nothing is published to any store. See `docs/ARCHITECTURE.md` for where to start contributing an adapter.
+
+## License
+
+GPL-3.0. The `.aictx` format specification may later be split out under a more permissive license so other tools can interoperate freely.

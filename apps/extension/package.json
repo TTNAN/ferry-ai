@@ -1,0 +1,20 @@
+{
+  "name": "@ferry/extension",
+  "version": "0.0.1",
+  "description": "Ferry browser extension shell (WXT, MV3).",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "zip": "wxt zip"
+  },
+  "dependencies": {
+    "@ferry/core": "*",
+    "@ferry/adapter-chatgpt": "*"
+  },
+  "devDependencies": {
+    "wxt": "^0.19.0",
+    "typescript": "^5.6.0"
+  }
+}

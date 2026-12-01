@@ -1,0 +1,19 @@
+{
+  "name": "ferry-ai",
+  "private": true,
+  "version": "0.0.1",
+  "description": "Ferry - Take this chat to another AI. Lossless, verifiable, local-first conversation transfer.",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w packages/core -w packages/adapter-chatgpt",
+    "typecheck": "npm run typecheck -w packages/core -w packages/adapter-chatgpt"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  }
+}
