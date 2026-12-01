@@ -1,0 +1,84 @@
+{
+  "manifest": {
+    "format": "aictx",
+    "formatVersion": 1,
+    "sourcePlatform": "chatgpt",
+    "conversationId": "conv-fixture-001",
+    "title": "Trip planning to Tokyo",
+    "messageCount": 4,
+    "attachmentCount": 2,
+    "missingAttachmentCount": 2,
+    "exportedAt": "1970-01-01T00:00:00.000Z"
+  },
+  "messages": [
+    {
+      "id": "m1",
+      "parentId": "root",
+      "role": "user",
+      "content": "Plan me 3 days in Tokyo.",
+      "createdAt": "2024-11-30T20:53:20.000Z",
+      "attachments": [],
+      "checksumSha256": "46d2ac9fb2cd23a3e62bb99a6a4f2530393fe0fe28420b190f58a9005d8250e9"
+    },
+    {
+      "id": "m2",
+      "parentId": "m1",
+      "role": "assistant",
+      "content": "Day 1: Asakusa...",
+      "createdAt": "2024-11-30T20:53:25.000Z",
+      "model": "gpt-4o",
+      "attachments": [],
+      "checksumSha256": "448c079184c5f43c4dbc50fecea0234cda792457a121f2d7ac954d2db18ad0db"
+    },
+    {
+      "id": "m3",
+      "parentId": "m2",
+      "role": "user",
+      "content": "Add this museum: ",
+      "createdAt": "2024-11-30T20:53:30.000Z",
+      "attachments": [
+        {
+          "id": "file-service://file-abc123",
+          "filename": "file-abc123",
+          "mimeType": "application/octet-stream",
+          "byteSize": null
+        },
+        {
+          "id": "file-abc123",
+          "filename": "museum-ticket.pdf",
+          "mimeType": "application/pdf",
+          "byteSize": 102400
+        }
+      ],
+      "checksumSha256": "60c343a13bcbea1e022fba3954c335148e0dac648198a987debb37e9552f9b2c"
+    },
+    {
+      "id": "m4",
+      "parentId": "m3",
+      "role": "assistant",
+      "content": "Updated itinerary with the museum.",
+      "createdAt": "2024-11-30T20:53:40.000Z",
+      "model": "gpt-4o",
+      "attachments": [],
+      "checksumSha256": "f4c6bc1862a74d4cc769ee0b3aa4d0fe755ca40497a92c260e74ab7bde07b2b9"
+    }
+  ],
+  "branches": [
+    {
+      "forkAtMessageId": "m2",
+      "messages": [
+        {
+          "id": "m3b",
+          "parentId": "m2",
+          "role": "assistant",
+          "content": "Day 1 (alt): Ueno instead...",
+          "createdAt": "2024-11-30T20:53:28.000Z",
+          "model": "gpt-4o",
+          "attachments": [],
+          "checksumSha256": "c9ce21455278fdf608a507ba782010dafbdd3e33cc3c89a8dc47685779af02fd"
+        }
+      ],
+      "kind": "other"
+    }
+  ]
+}
