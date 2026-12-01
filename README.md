@@ -31,8 +31,8 @@ You're mid-conversation with ChatGPT and the answers aren't cutting it. Ferry pa
 | DeepSeek | internal API (best-effort) + DOM fallback | archive + prompt | untested |
 | Kimi | internal API (best-effort) + DOM fallback | archive + prompt | untested |
 | Doubao | DOM scrape only | archive + prompt | untested, no branches/attachments |
-| Yuanbao | DOM scrape only | archive + prompt | untested, no branches/attachments |
-| Gemini | DOM scrape only | archive + prompt | untested, no branches/attachments |
+| Yuanbao | DOM scrape only | archive + prompt | extract verified (guest mode), inject untested, no branches/attachments |
+| Gemini | DOM scrape only | archive + prompt | extract verified (guest mode), inject untested, no branches/attachments |
 | Meta Muse / Hark | official export route | memory injection | v2 |
 
 ## Honest limits

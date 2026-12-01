@@ -1,5 +1,7 @@
 /**
- * @ferry/adapter-yuanbao - Yuanbao (yuanbao.tencent.com) adapter. UNTESTED: DOM-scrape only.
+ * @ferry/adapter-yuanbao - Yuanbao (yuanbao.tencent.com) adapter. DOM-scrape only;
+ * extract verified live in guest mode 2026-12-01 (user/assistant selectors on agent-chat__list__item).
+ * Inject path still untested on the live site.
  * These platforms have no documented conversation API usable from the page;
  * extraction reads the rendered chat in the user's own tab at their click.
  * Branches and attachment binaries are not captured by this path (recorded
@@ -22,8 +24,8 @@ export function conversationIdFromUrl(url: string): string | null {
 }
 
 export const domSelectors: DomSelectors = {
-  user: '[class*="user-msg"], [class*="user-message"]',
-  assistant: '[class*="bot-msg"], [class*="assistant-message"]',
+  user: '.agent-chat__list__item--human:not(.agent-chat__list__item--human_placeholder)',
+  assistant: '.agent-chat__list__item--ai',
 };
 
 export async function extract(ctx: ExtractContext): Promise<Conversation> {
