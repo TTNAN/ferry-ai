@@ -10,9 +10,9 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "npm run build -w packages/core -w packages/adapter-chatgpt",
+    "build": "npm run build -w packages/core -w packages/adapter-chatgpt -w packages/adapter-claude",
     "typecheck": "npm run typecheck -w packages/core -w packages/adapter-chatgpt",
-    "test": "npm run build && node --test packages/core/test/core.test.mjs packages/adapter-chatgpt/test/extract.test.mjs"
+    "test": "npm run build && node --test packages/core/test/core.test.mjs packages/adapter-chatgpt/test/extract.test.mjs packages/adapter-claude/test/extract-inject.test.mjs"
   },
   "devDependencies": {
     "typescript": "^5.6.0"
