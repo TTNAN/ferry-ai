@@ -15,8 +15,10 @@
 
 import { createZip } from './archive.js';
 import { buildArchiveEntries, buildHandoffPrompt } from './handoff.js';
+import { buildTranscript } from './transcript.js';
 export * from './archive.js';
 export * from './handoff.js';
+export * from './transcript.js';
 export * from './preservation.js';
 export * from './pick-file-input.js';
 
@@ -178,6 +180,8 @@ export interface InjectHooks {
 
 export interface InjectReport {
   ok: boolean;
+  /** Which payload was handed over: the zip archive or a transcript file. */
+  formatUsed: 'zip' | 'transcript-md' | 'transcript-txt';
   archiveUploaded: boolean;
   promptPlaced: boolean;
   deliveredMessages: number;
@@ -188,14 +192,27 @@ export interface InjectReport {
  * Shared web-target inject: upload the .aictx archive as a file, then place
  * the handoff prompt in the composer. The user presses send themselves.
  */
-export async function injectArchive(conv: Conversation, hooks: InjectHooks): Promise<InjectReport> {
-  const zip = createZip(buildArchiveEntries(conv));
-  const prompt = buildHandoffPrompt(conv);
-  const filename = `${conv.manifest.conversationId}.aictx.zip`;
-  const archiveUploaded = hooks.uploadArchive ? await hooks.uploadArchive(filename, zip) : false;
+export type InjectFormat = 'zip' | 'transcript-md' | 'transcript-txt';
+
+export async function injectArchive(conv: Conversation, hooks: InjectHooks, format: InjectFormat = 'zip'): Promise<InjectReport> {
+  let filename: string;
+  let bytes: Uint8Array;
+  let prompt: string;
+  if (format === 'zip') {
+    filename = `${conv.manifest.conversationId}.aictx.zip`;
+    bytes = createZip(buildArchiveEntries(conv));
+    prompt = buildHandoffPrompt(conv);
+  } else {
+    const ext = format === 'transcript-txt' ? '.txt' : '.md';
+    filename = `${conv.manifest.conversationId}.transcript${ext}`;
+    bytes = new TextEncoder().encode(buildTranscript(conv));
+    prompt = buildHandoffPrompt(conv, 'transcript', filename);
+  }
+  const archiveUploaded = hooks.uploadArchive ? await hooks.uploadArchive(filename, bytes) : false;
   const promptPlaced = hooks.pastePrompt ? await hooks.pastePrompt(prompt) : false;
   return {
     ok: archiveUploaded && promptPlaced,
+    formatUsed: format,
     archiveUploaded,
     promptPlaced,
     deliveredMessages: conv.manifest.messageCount,

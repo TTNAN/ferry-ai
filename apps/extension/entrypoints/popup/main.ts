@@ -43,7 +43,15 @@ document.getElementById('take')!.onclick = async () => {
 };
 document.getElementById('cont')!.onclick = async () => {
   const r = await send('ferry:continue');
-  document.getElementById('out')!.textContent = r?.ok
-    ? '存档附件和引导语已就位,请检查后自己点发送。'
-    : `失败:${r?.error ?? '未知错误'}`;
+  const out = document.getElementById('out')!;
+  if (!r?.ok) {
+    out.textContent = `失败:${r?.error ?? '未知错误'}`;
+    return;
+  }
+  if (r.formatUsed === 'paste')
+    out.textContent = '该站没有可用的文件上传,已把引导语和对话全文直接放进输入框,请检查后自己点发送。 / No usable upload here: prompt and full transcript were placed in the composer. Review and send yourself.';
+  else if (r.formatUsed === 'transcript-md' || r.formatUsed === 'transcript-txt')
+    out.textContent = '该站不收 zip,已改用单文件对话记录(.md/.txt,不含 raw 层)+引导语,请检查后自己点发送。 / This site rejects zip: a single-file transcript (no raw layer) plus the prompt are ready. Review and send yourself.';
+  else
+    out.textContent = '存档附件和引导语已就位,请检查后自己点发送。';
 };

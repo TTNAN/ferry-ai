@@ -28,9 +28,15 @@ export function buildArchiveEntries(conv: Conversation): ArchiveEntry[] {
  * The handoff prompt placed into the target's composer next to the archive.
  * Honest by design: the target treats the archive as reference, not memory.
  */
-export function buildHandoffPrompt(conv: Conversation): string {
-  const parts = [
-    `The attached file (${conv.manifest.conversationId}.aictx.zip) is a complete archive of a conversation I had with ${conv.manifest.sourcePlatform}.`,
+export function buildHandoffPrompt(conv: Conversation, kind: 'archive' | 'transcript' | 'inline' = 'archive', filename?: string): string {
+  const file = filename ?? `${conv.manifest.conversationId}.aictx.zip`;
+  const first =
+    kind === 'inline'
+      ? `Below is a complete transcript of a conversation I had with ${conv.manifest.sourcePlatform}.`
+      : kind === 'transcript'
+        ? `The attached file (${file}) is a complete transcript of a conversation I had with ${conv.manifest.sourcePlatform}.`
+        : `The attached file (${file}) is a complete archive of a conversation I had with ${conv.manifest.sourcePlatform}.`;
+  const parts = [first,
     `It contains ${conv.manifest.messageCount} messages` +
       (conv.manifest.attachmentCount > 0 ? ` and references ${conv.manifest.attachmentCount} attachment(s).` : '.') +
       (conv.branches.length > 0 ? ` It also includes ${conv.branches.length} alternate branch(es) I explored.` : ''),
