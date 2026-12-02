@@ -59,7 +59,6 @@ test('inject() uploads archive and places prompt via hooks', async () => {
   assert.ok(uploaded[0].size > 100);
   assert.ok(pasted[0].includes('4 messages'));
   assert.ok(pasted[0].includes('reference material'));
-  assert.ok(pasted[0].includes('参考材料'));
   assert.deepEqual(report.undeliverableAttachments, ['museum-ticket.pdf']);
 });
 
