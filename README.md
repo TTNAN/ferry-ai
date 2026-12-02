@@ -23,17 +23,21 @@ You're mid-conversation with ChatGPT and the answers aren't cutting it. Ferry pa
 
 ## Adapter status
 
-| Platform | Extract | Inject | Status |
+One row per platform. "Fixture-tested" means the adapter's mapping has unit
+tests against recorded payloads; "live" means a real account on the real
+site - nothing below has had a full live run yet.
+
+| Platform | Take-away (capture) | Continue (inject) | Tested |
 |---|---|---|---|
-| ChatGPT | internal API | archive + prompt | fixture-tested, needs live check |
-| Claude | internal API | archive + prompt | fixture-tested, needs live check |
-| Grok | internal API (best-effort) + DOM fallback | archive + prompt | untested |
-| DeepSeek | internal API (best-effort) + DOM fallback | archive + prompt | untested |
-| Kimi | internal API (best-effort) + DOM fallback | archive + prompt | untested |
-| Doubao | DOM scrape only | archive + prompt | untested, no branches/attachments |
-| Yuanbao | DOM scrape only | archive + prompt | extract verified (guest mode), inject untested, no branches/attachments |
-| Gemini | DOM scrape only | archive + prompt | extract verified (guest mode), inject untested, no branches/attachments |
-| Meta Muse / Hark | official export route | memory injection | v2 |
+| ChatGPT | internal API, keeps raw payload | archive + prompt | fixture-tested; live untested |
+| Claude | internal API, keeps raw payload | archive + prompt | fixture-tested; live untested |
+| Grok | internal API (best-effort) + DOM fallback, keeps raw on the API path | archive + prompt | fixture-tested; live untested |
+| DeepSeek | internal API (best-effort) + DOM fallback, keeps raw on the API path | archive + prompt | fixture-tested; live untested |
+| Kimi | internal API (best-effort) + DOM fallback, keeps raw on the API path | archive + prompt | fixture-tested; live untested |
+| Doubao | DOM scrape only, no branches/attachments | archive + prompt | fixture-tested; live untested |
+| Yuanbao | DOM scrape only, no branches/attachments | archive + prompt | extract verified in guest mode; inject live untested |
+| Gemini | DOM scrape only, no branches/attachments | archive + prompt | extract verified in guest mode; inject live untested |
+| Meta Muse / Hark | official export route | memory injection | v2, not built |
 
 ## Honest limits
 
