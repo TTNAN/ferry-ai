@@ -75,3 +75,18 @@ test('summary line is bilingual and matches totals', async () => {
   assert.match(s, /保留 \d+ 项 \/ 转换 \d+ 项 \/ 丢失 \d+ 项/);
   assert.match(s, new RegExp(`丢失 ${r.totals.lost} 项`));
 });
+
+test('with a raw layer, lost fields are reported as retained in raw, not lost', async () => {
+  const conv = {
+    manifest: { conversationId: 'c1', sourcePlatform: 'grok', title: null, exportedAt: 'x', messageCount: 1, attachmentCount: 1 },
+    messages: [{ id: 'm1', role: 'user', content: 'hi', createdAt: null, model: null, attachments: [{ filename: 'a.pdf', archivePath: null }] }],
+    branches: [],
+    raw: { original: 'payload' },
+  };
+  const r = buildPreservationReport(conv, { branchCapable: false, toolCallsCapable: false });
+  assert.equal(r.totals.lost, 0);
+  assert.ok(r.totals.rawRetained >= 3, `expected title/timestamp/attachment raw-retained, got ${r.totals.rawRetained}`);
+  const all = [...r.fields, ...r.messages.flatMap((m) => m.fields)];
+  assert.ok(all.every((f) => f.status !== 'lost'));
+  assert.match(summarizeReport(r), /raw 层/);
+});
