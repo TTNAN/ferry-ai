@@ -1,6 +1,6 @@
 import { defineContentScript } from 'wxt/sandbox';
 import { browser } from 'wxt/browser';
-import { buildPreservationReport, injectArchive, pickFileInput, type Conversation, type DomSelectors, type FileInputLike, type SimpleMessageInput } from '@ferry/core';
+import { buildPreservationReport, injectArchive, pickFileInput, type Conversation, type DomSelectors, type FileInputLike, type SimpleMessageInput, chooseUploadPlan, buildHandoffPrompt, buildTranscript } from '@ferry/core';
 import * as chatgpt from '@ferry/adapter-chatgpt';
 import * as claude from '@ferry/adapter-claude';
 import * as grok from '@ferry/adapter-grok';
@@ -30,7 +30,7 @@ const MATCH_PATTERNS = [
 export default defineContentScript({
   matches: MATCH_PATTERNS,
   main() {
-    browser.runtime.onMessage.addListener((msg: { type?: string }) => {
+    browser.runtime.onMessage.addListener((msg: any) => {
       if (msg?.type === 'ferry:take-away') return takeAway();
       if (msg?.type === 'ferry:continue') return continueHere();
       return undefined;
@@ -72,35 +72,63 @@ async function continueHere() {
   if (!adapter) return { ok: false, error: 'unsupported site' };
   const { ferryConversation } = await browser.storage.local.get('ferryConversation');
   if (!ferryConversation) return { ok: false, error: 'no captured conversation - run Take this chat first' };
+  const conv = ferryConversation as Conversation;
+  const listInputs = () =>
+    Array.from(document.querySelectorAll<HTMLInputElement>('input[type="file"]')).map(
+      (i): FileInputLike & { el: HTMLInputElement } => ({
+        el: i,
+        disabled: i.disabled,
+        visible: i.offsetParent !== null,
+        accept: i.accept,
+      })
+    );
   try {
-    return await injectArchive(ferryConversation as Conversation, {
-      uploadArchive: async (filename, bytes) => {
-        try {
-          const file = new File([bytes.buffer as ArrayBuffer], filename, { type: 'application/zip' });
-          // Chat sites usually keep the real upload input hidden, so hidden
-          // inputs are eligible; visibility is only a tiebreak. Avatar/photo
-          // pickers (accept="image/*") rank down, zip-friendly inputs up.
-          const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="file"]'));
-          const input = pickFileInput(inputs.map((i): FileInputLike & { el: HTMLInputElement } => ({
-            el: i,
-            disabled: i.disabled,
-            visible: i.offsetParent !== null,
-            accept: i.accept,
-          })))?.el;
-          if (!input) return false;
-          const dt = new DataTransfer();
-          dt.items.add(file);
-          input.files = dt.files;
-          input.dispatchEvent(new Event('change', { bubbles: true }));
-          return true;
-        } catch { return false; }
+    // Some targets reject .zip uploads: fall back to a single Markdown or
+    // plain-text transcript, or paste the transcript when nothing uploads.
+    const plan = chooseUploadPlan(listInputs());
+    if (plan.format === 'paste') {
+      const text = `${buildHandoffPrompt(conv, 'inline')}\n\n${buildTranscript(conv)}`;
+      let placed = false;
+      try {
+        placed = await pasteIntoComposer(text, location.hostname);
+      } catch { /* reported below */ }
+      return {
+        ok: placed,
+        formatUsed: 'paste',
+        archiveUploaded: false,
+        promptPlaced: placed,
+        deliveredMessages: conv.manifest.messageCount,
+        undeliverableAttachments: conv.messages.flatMap((m) => m.attachments).filter((a) => !a.archivePath).map((a) => a.filename),
+      };
+    }
+    return await injectArchive(
+      conv,
+      {
+        uploadArchive: async (filename, bytes) => {
+          try {
+            const ext = filename.slice(filename.lastIndexOf('.'));
+            const mime = ext === '.zip' ? 'application/zip' : ext === '.txt' ? 'text/plain' : 'text/markdown';
+            const file = new File([bytes.buffer as ArrayBuffer], filename, { type: mime });
+            // Chat sites usually keep the real upload input hidden, so hidden
+            // inputs are eligible; visibility is only a tiebreak. Inputs whose
+            // accept excludes this file type (avatar/photo pickers) rank down.
+            const input = pickFileInput(listInputs(), ext)?.el;
+            if (!input) return false;
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            input.files = dt.files;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            return true;
+          } catch { return false; }
+        },
+        pastePrompt: async (text) => {
+          try {
+            return await pasteIntoComposer(text, location.hostname);
+          } catch { return false; }
+        },
       },
-      pastePrompt: async (text) => {
-        try {
-          return await pasteIntoComposer(text, location.hostname);
-        } catch { return false; }
-      },
-    });
+      plan.format
+    );
   } catch (e) {
     return { ok: false, error: String(e) };
   }
