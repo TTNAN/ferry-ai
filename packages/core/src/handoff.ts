@@ -14,6 +14,9 @@ export function buildArchiveEntries(conv: Conversation): ArchiveEntry[] {
       entries.push({ path: `branches/branch-${bi + 1}/${String(mi + 1).padStart(4, '0')}.json`, content: JSON.stringify(m, null, 2) });
     });
   });
+  if (conv.raw !== undefined) {
+    entries.push({ path: 'raw/source.json', content: JSON.stringify(conv.raw, null, 2) });
+  }
   entries.push({
     path: 'attachments/index.json',
     content: JSON.stringify(conv.messages.flatMap((m) => m.attachments), null, 2),
@@ -32,6 +35,7 @@ export function buildHandoffPrompt(conv: Conversation): string {
       (conv.manifest.attachmentCount > 0 ? ` and references ${conv.manifest.attachmentCount} attachment(s).` : '.') +
       (conv.branches.length > 0 ? ` It also includes ${conv.branches.length} alternate branch(es) I explored.` : ''),
     'Please read the archive and treat it as reference material I brought over: an accurate record of that conversation, not your own memory of talking to me. Then continue from its last message. Confirm your understanding in one short paragraph before answering my next message.',
+    '请阅读存档,把它当作我带来的参考材料:那是那段对话的准确记录,不是你自己和我聊过的记忆。然后从它的最后一条消息继续。先用一段话确认你的理解,再回答我的下一条消息。',
   ];
-  return parts.join(' ');
+  return parts.join('\n\n');
 }

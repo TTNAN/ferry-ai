@@ -8,6 +8,9 @@
  *   attachments/*          - original files where downloadable
  *   attachments/index.json - every attachment, including ones that failed to
  *                            download (marked missing, never silently dropped)
+ *   raw/source.json        - the platform's original payload, verbatim, when
+ *                            the adapter can capture it: the guarantee that
+ *                            mapping never silently drops an unknown field
  */
 
 import { createZip } from './archive.js';
@@ -61,6 +64,11 @@ export interface Conversation {
   manifest: Manifest;
   messages: Message[];
   branches: Branch[];
+  /** The source platform's original payload, kept verbatim when the adapter
+   *  can capture it. Mapping can drop fields a schema does not know yet;
+   *  raw is the guarantee that nothing is silently lost. Archived as
+   *  raw/source.json. */
+  raw?: unknown;
 }
 
 export interface VerifyReport {
@@ -128,6 +136,7 @@ export async function buildConversation(opts: {
   conversationId: string;
   title?: string | null;
   messages: SimpleMessageInput[];
+  raw?: unknown;
 }): Promise<Conversation> {
   const messages: Message[] = [];
   for (let i = 0; i < opts.messages.length; i++) {
@@ -157,6 +166,7 @@ export async function buildConversation(opts: {
     },
     messages,
     branches: [],
+    ...(opts.raw !== undefined ? { raw: opts.raw } : {}),
   };
 }
 
