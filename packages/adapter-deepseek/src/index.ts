@@ -44,7 +44,9 @@ export async function extract(ctx: ExtractContext): Promise<Conversation> {
     try {
       const res = await fetchFn(`/api/v0/chat_session/fetch_page?chat_session_id=${convId}`, { credentials: 'include', headers: { accept: 'application/json' } });
       if (res.ok) {
-        const conv = await mapDeepSeekConversation(await res.json(), convId);
+        const rawPayload = await res.json();
+        const conv = await mapDeepSeekConversation(rawPayload, convId);
+        conv.raw = rawPayload; // keep the platform's original payload; mapping may not know every field
         conv.manifest.exportedAt = new Date().toISOString();
         return conv;
       }

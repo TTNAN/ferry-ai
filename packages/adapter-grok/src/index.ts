@@ -45,7 +45,9 @@ export async function extract(ctx: ExtractContext): Promise<Conversation> {
     try {
       const res = await fetchFn(`/rest/app-chat/conversations/${convId}`, { credentials: 'include', headers: { accept: 'application/json' } });
       if (res.ok) {
-        const conv = await mapGrokConversation(await res.json(), convId);
+        const rawPayload = await res.json();
+        const conv = await mapGrokConversation(rawPayload, convId);
+        conv.raw = rawPayload; // keep the platform's original payload; mapping may not know every field
         conv.manifest.exportedAt = new Date().toISOString();
         return conv;
       }
