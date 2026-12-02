@@ -60,7 +60,7 @@ async function takeAway() {
     // doubao/yuanbao/gemini are DOM-scrape only and cannot see branches or tool calls.
     const apiCapable = ['chatgpt', 'claude', 'grok', 'deepseek', 'kimi'].includes(adapter.id);
     const report = buildPreservationReport(conv, { branchCapable: apiCapable, toolCallsCapable: apiCapable });
-    return { ok: true, manifest: conv.manifest, branchCount: conv.branches.length, platform: adapter.id, report: { fields: report.fields, totals: report.totals, messages: report.messages } };
+    return { ok: true, manifest: conv.manifest, branchCount: conv.branches.length, platform: adapter.id, rawIncluded: conv.raw !== undefined, report: { fields: report.fields, totals: report.totals, messages: report.messages } };
   } catch (e) {
     return { ok: false, error: String(e) };
   }
