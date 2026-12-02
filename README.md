@@ -21,6 +21,20 @@ You're mid-conversation with ChatGPT and the answers aren't cutting it. Ferry pa
 | Agent platforms | Meta Muse, Hark | via official export + memory injection (see Honest limits) |
 | Pro track | Antigravity, Claude Code, Codex (local session files) | later |
 
+## Adapter status
+
+| Platform | Extract | Inject | Status |
+|---|---|---|---|
+| ChatGPT | internal API | archive + prompt | fixture-tested, needs live check |
+| Claude | internal API | archive + prompt | fixture-tested, needs live check |
+| Grok | internal API (best-effort) + DOM fallback | archive + prompt | untested |
+| DeepSeek | internal API (best-effort) + DOM fallback | archive + prompt | untested |
+| Kimi | internal API (best-effort) + DOM fallback | archive + prompt | untested |
+| Doubao | DOM scrape only | archive + prompt | untested, no branches/attachments |
+| Yuanbao | DOM scrape only | archive + prompt | extract verified (guest mode), inject untested, no branches/attachments |
+| Gemini | DOM scrape only | archive + prompt | extract verified (guest mode), inject untested, no branches/attachments |
+| Meta Muse / Hark | official export route | memory injection | v2 |
+
 ## Honest limits
 
 - **Web injection is reference material, not real history.** No web AI lets a third party import a conversation as genuine chat turns. Ferry hands the target a complete, verifiable archive of your conversation; the model treats it as context, not memory. True turn-for-turn replay is only possible through API clients, which is a later, separate mode.

@@ -19,7 +19,7 @@ async function send(type: string) {
 document.getElementById('take')!.onclick = async () => {
   const r = await send('ferry:take-away');
   document.getElementById('out')!.textContent = r?.ok
-    ? `已捕获并校验:${r.manifest.messageCount} 条消息、${r.manifest.attachmentCount} 个附件、${r.branchCount} 条分支。`
+    ? `已捕获并校验(${r.platform}):${r.manifest.messageCount} 条消息、${r.manifest.attachmentCount} 个附件、${r.branchCount} 条分支。`
     : `失败:${r?.error ?? '请先打开一个 ChatGPT 或 Claude 对话页'}`;
 };
 document.getElementById('cont')!.onclick = async () => {

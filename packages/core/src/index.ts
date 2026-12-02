@@ -10,6 +10,8 @@
  *                            download (marked missing, never silently dropped)
  */
 
+import { createZip } from './archive.js';
+import { buildArchiveEntries, buildHandoffPrompt } from './handoff.js';
 export * from './archive.js';
 export * from './handoff.js';
 
@@ -107,4 +109,96 @@ export async function hashContent(content: string): Promise<string> {
   return Array.from(new Uint8Array(digest))
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
+}
+
+/** Minimal input a DOM scrape or simple API mapping produces. */
+export interface SimpleMessageInput {
+  id?: string;
+  parentId?: string | null;
+  role: Message['role'];
+  content: string;
+  createdAt?: string | null;
+  attachments?: AttachmentRef[];
+}
+
+/** Build a single-mainline .aictx conversation (no branches). */
+export async function buildConversation(opts: {
+  sourcePlatform: string;
+  conversationId: string;
+  title?: string | null;
+  messages: SimpleMessageInput[];
+}): Promise<Conversation> {
+  const messages: Message[] = [];
+  for (let i = 0; i < opts.messages.length; i++) {
+    const m = opts.messages[i];
+    messages.push({
+      id: m.id ?? `m${i + 1}`,
+      parentId: m.parentId !== undefined ? m.parentId : i === 0 ? null : `m${i}`,
+      role: m.role,
+      content: m.content,
+      createdAt: m.createdAt ?? null,
+      attachments: m.attachments ?? [],
+      checksumSha256: await hashContent(m.content),
+    });
+  }
+  const attachments = messages.flatMap((m) => m.attachments);
+  return {
+    manifest: {
+      format: 'aictx',
+      formatVersion: 1,
+      sourcePlatform: opts.sourcePlatform,
+      conversationId: opts.conversationId,
+      title: opts.title ?? null,
+      messageCount: messages.length,
+      attachmentCount: attachments.length,
+      missingAttachmentCount: attachments.filter((a) => !a.archivePath).length,
+      exportedAt: new Date(0).toISOString(),
+    },
+    messages,
+    branches: [],
+  };
+}
+
+export interface InjectHooks {
+  uploadArchive?: (filename: string, bytes: Uint8Array) => Promise<boolean>;
+  pastePrompt?: (text: string) => Promise<boolean>;
+}
+
+export interface InjectReport {
+  ok: boolean;
+  archiveUploaded: boolean;
+  promptPlaced: boolean;
+  deliveredMessages: number;
+  undeliverableAttachments: string[];
+}
+
+/**
+ * Shared web-target inject: upload the .aictx archive as a file, then place
+ * the handoff prompt in the composer. The user presses send themselves.
+ */
+export async function injectArchive(conv: Conversation, hooks: InjectHooks): Promise<InjectReport> {
+  const zip = createZip(buildArchiveEntries(conv));
+  const prompt = buildHandoffPrompt(conv);
+  const filename = `${conv.manifest.conversationId}.aictx.zip`;
+  const archiveUploaded = hooks.uploadArchive ? await hooks.uploadArchive(filename, zip) : false;
+  const promptPlaced = hooks.pastePrompt ? await hooks.pastePrompt(prompt) : false;
+  return {
+    ok: archiveUploaded && promptPlaced,
+    archiveUploaded,
+    promptPlaced,
+    deliveredMessages: conv.manifest.messageCount,
+    undeliverableAttachments: conv.messages.flatMap((m) => m.attachments).filter((a) => !a.archivePath).map((a) => a.filename),
+  };
+}
+
+export interface DomSelectors {
+  user: string;
+  assistant: string;
+}
+
+export interface ExtractContext {
+  url: string;
+  fetchFn?: typeof fetch;
+  /** In-page DOM scrape hook (extension content script supplies this). */
+  domScrape?: (selectors: DomSelectors) => SimpleMessageInput[];
 }

@@ -15,9 +15,6 @@
  * tests never touch a page.
  */
 import {
-  buildArchiveEntries,
-  buildHandoffPrompt,
-  createZip,
   hashContent,
   type AttachmentRef,
   type Branch,
@@ -29,19 +26,6 @@ import {
 export interface AdapterContext {
   url: string;
   fetchFn?: typeof fetch;
-}
-
-export interface InjectHooks {
-  uploadArchive?: (filename: string, bytes: Uint8Array) => Promise<boolean>;
-  pastePrompt?: (text: string) => Promise<boolean>;
-}
-
-export interface InjectReport {
-  ok: boolean;
-  archiveUploaded: boolean;
-  promptPlaced: boolean;
-  deliveredMessages: number;
-  undeliverableAttachments: string[];
 }
 
 export const id = 'claude';
@@ -175,25 +159,5 @@ export async function extract(ctx: AdapterContext): Promise<Conversation> {
   return conv;
 }
 
-/**
- * Inject a conversation into the open Claude chat: upload the .aictx archive
- * as a file, then place the handoff prompt in the composer. The user presses
- * send themselves. Reference material, not real history.
- */
-export async function inject(conv: Conversation, hooks: InjectHooks): Promise<InjectReport> {
-  const zip = createZip(buildArchiveEntries(conv));
-  const prompt = buildHandoffPrompt(conv);
-  const filename = `${conv.manifest.conversationId}.aictx.zip`;
-  const archiveUploaded = hooks.uploadArchive ? await hooks.uploadArchive(filename, zip) : false;
-  const promptPlaced = hooks.pastePrompt ? await hooks.pastePrompt(prompt) : false;
-  return {
-    ok: archiveUploaded && promptPlaced,
-    archiveUploaded,
-    promptPlaced,
-    deliveredMessages: conv.manifest.messageCount,
-    undeliverableAttachments: conv.messages
-      .flatMap((m) => m.attachments)
-      .filter((a) => !a.archivePath)
-      .map((a) => a.filename),
-  };
-}
+export { injectArchive as inject } from '@ferry/core';
+export type { InjectHooks, InjectReport } from '@ferry/core';
