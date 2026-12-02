@@ -12,7 +12,7 @@
   "scripts": {
     "build": "npm run build -w packages/core -w packages/adapter-chatgpt",
     "typecheck": "npm run typecheck -w packages/core -w packages/adapter-chatgpt",
-    "test": "npm run build && node --test packages/adapter-chatgpt/test/extract.test.mjs"
+    "test": "npm run build && node --test packages/core/test/core.test.mjs packages/adapter-chatgpt/test/extract.test.mjs"
   },
   "devDependencies": {
     "typescript": "^5.6.0"

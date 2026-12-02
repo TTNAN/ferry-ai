@@ -10,6 +10,9 @@
  *                            download (marked missing, never silently dropped)
  */
 
+export * from './archive.js';
+export * from './handoff.js';
+
 export interface AttachmentRef {
   id: string;
   filename: string;
