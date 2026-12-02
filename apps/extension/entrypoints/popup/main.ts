@@ -18,9 +18,24 @@ async function send(type: string) {
 
 document.getElementById('take')!.onclick = async () => {
   const r = await send('ferry:take-away');
-  document.getElementById('out')!.textContent = r?.ok
-    ? `已捕获并校验(${r.platform}):${r.manifest.messageCount} 条消息、${r.manifest.attachmentCount} 个附件、${r.branchCount} 条分支。`
-    : `失败:${r?.error ?? '请先打开一个 ChatGPT 或 Claude 对话页'}`;
+  const out = document.getElementById('out')!;
+  if (!r?.ok) {
+    out.textContent = `失败:${r?.error ?? '请先打开一个支持的对话页 / open a supported chat page first'}`;
+    return;
+  }
+  const lines = [
+    `已捕获并校验(${r.platform}):${r.manifest.messageCount} 条消息、${r.manifest.attachmentCount} 个附件、${r.branchCount} 条分支。`,
+  ];
+  if (r.report) {
+    const t = r.report.totals;
+    lines.push(`逐项回执:保留 ${t.preserved} / 转换 ${t.converted} / 丢失 ${t.lost}`);
+    const lost = [...r.report.fields, ...r.report.messages.flatMap((m) => m.fields)]
+      .filter((f) => f.status === 'lost')
+      .map((f) => `  · ${f.field}${f.detail ? ' - ' + f.detail : ''}`);
+    if (lost.length) lines.push('丢失明细 / lost:', ...lost);
+    else lines.push('没有丢失项 / nothing lost.');
+  }
+  out.textContent = lines.join('\n');
 };
 document.getElementById('cont')!.onclick = async () => {
   const r = await send('ferry:continue');

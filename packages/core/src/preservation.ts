@@ -1,0 +1,88 @@
+/**
+ * Per-field preservation report: the receipt behind Ferry's honesty claim.
+ *
+ * Counts alone ("42 messages, 3 attachments") cannot show WHAT was lost.
+ * This report walks every message and every field and marks each one
+ * preserved, converted or lost, inspired by dsh-chat-import's practice of
+ * reporting unknownEvents / orphanResults instead of dropping them.
+ */
+
+import type { Conversation, Message } from './index.js';
+
+export type FieldStatus = 'preserved' | 'converted' | 'lost';
+
+export interface FieldReport {
+  field: string;
+  status: FieldStatus;
+  detail?: string;
+}
+
+export interface MessageReport {
+  messageId: string;
+  fields: FieldReport[];
+}
+
+export interface PreservationReport {
+  fields: FieldReport[];
+  messages: MessageReport[];
+  totals: { preserved: number; converted: number; lost: number };
+}
+
+export interface PreservationOptions {
+  /** True when the source adapter can capture branches at all. DOM-scrape
+   *  adapters cannot, so "no branches found" is reported as a possible loss
+   *  instead of looking like a clean bill. */
+  branchCapable?: boolean;
+  /** True when the source adapter can capture tool calls / reasoning. */
+  toolCallsCapable?: boolean;
+}
+
+function messageFields(m: Message): FieldReport[] {
+  const fields: FieldReport[] = [];
+  fields.push(m.content.length > 0
+    ? { field: 'content', status: 'preserved' }
+    : { field: 'content', status: 'lost', detail: 'empty message body' });
+  fields.push(m.createdAt !== null
+    ? { field: 'timestamp', status: 'preserved' }
+    : { field: 'timestamp', status: 'lost', detail: 'source did not expose a timestamp' });
+  for (const a of m.attachments) {
+    fields.push(a.archivePath
+      ? { field: `attachment:${a.filename}`, status: 'preserved' }
+      : { field: `attachment:${a.filename}`, status: 'lost', detail: 'bytes could not be fetched; reference kept' });
+  }
+  if (m.role === 'tool_call' || m.role === 'tool_result' || m.role === 'reasoning') {
+    fields.push({ field: 'toolCall', status: 'preserved', detail: `role ${m.role}` });
+  }
+  return fields;
+}
+
+export function buildPreservationReport(conv: Conversation, opts: PreservationOptions = {}): PreservationReport {
+  const fields: FieldReport[] = [];
+  fields.push(conv.manifest.title !== null
+    ? { field: 'title', status: 'preserved' }
+    : { field: 'title', status: 'lost', detail: 'source did not expose a title' });
+
+  if (conv.branches.length > 0) {
+    fields.push({ field: 'branches', status: 'preserved', detail: `${conv.branches.length} branch(es) archived` });
+  } else if (opts.branchCapable === false) {
+    fields.push({ field: 'branches', status: 'lost', detail: 'this adapter cannot see branches; the source may have some' });
+  } else {
+    fields.push({ field: 'branches', status: 'preserved', detail: 'none present in source' });
+  }
+
+  const hasToolRoles = conv.messages.some((m) => m.role === 'tool_call' || m.role === 'tool_result' || m.role === 'reasoning');
+  if (!hasToolRoles && opts.toolCallsCapable === false) {
+    fields.push({ field: 'toolCalls', status: 'lost', detail: 'this adapter cannot capture tool calls or reasoning' });
+  }
+
+  const messages: MessageReport[] = conv.messages.map((m) => ({ messageId: m.id, fields: messageFields(m) }));
+
+  const totals = { preserved: 0, converted: 0, lost: 0 };
+  for (const f of [...fields, ...messages.flatMap((r) => r.fields)]) totals[f.status]++;
+  return { fields, messages, totals };
+}
+
+/** One-line bilingual summary for the popup badge. */
+export function summarizeReport(r: PreservationReport): string {
+  return `保留 ${r.totals.preserved} 项 / 转换 ${r.totals.converted} 项 / 丢失 ${r.totals.lost} 项`;
+}

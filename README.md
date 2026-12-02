@@ -7,7 +7,7 @@ You're mid-conversation with ChatGPT and the answers aren't cutting it. Ferry pa
 ## The user flow
 
 1. **Take away.** On any supported AI chat page, click the Ferry icon in your browser toolbar, then "Take this chat". Ferry reads the conversation through the platform's own web API (the same one the page uses), in your browser, on your login. Nothing is uploaded anywhere.
-2. **Check.** Ferry shows a receipt: "42 messages, 3 attachments, 2 branches, verified." The verification is a real round-trip check, not a vibes-based claim.
+2. **Check.** Ferry shows a per-field receipt: "42 messages, 3 attachments, 2 branches; 51 fields preserved, 0 converted, 2 lost - and here is exactly what was lost." The verification is a real round-trip check plus a preserved/converted/lost report per field, not a vibes-based claim.
 3. **Continue.** Pick a target. Ferry opens it and injects your conversation as a structured archive attachment plus a short handoff prompt. The new AI picks up where you left off.
 4. **Optional: bring memory.** A checkbox adds your long-term memory (custom instructions, saved memories) to the transfer.
 
@@ -43,7 +43,7 @@ You're mid-conversation with ChatGPT and the answers aren't cutting it. Ferry pa
 
 ## Privacy stance
 
-Ferry is **local-only**. No servers, no accounts, no telemetry, no analytics. Your conversations never leave your machine unless you click "Continue" and Ferry places them into the target AI you chose. Every adapter is open source and auditable.
+Ferry is **local-only**. No servers, no accounts, no telemetry, no analytics, and no "smart" feature that quietly sends your conversation to a third party (no cloud compression APIs, nothing). Ferry never auto-submits: it places the archive and handoff prompt in the composer and you press send yourself. Your conversations never leave your machine unless you click "Continue" and Ferry places them into the target AI you chose. Every adapter is open source and auditable.
 
 ## Repository layout
 

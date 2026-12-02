@@ -1,6 +1,6 @@
 import { defineContentScript } from 'wxt/sandbox';
 import { browser } from 'wxt/browser';
-import { injectArchive, type Conversation, type DomSelectors, type SimpleMessageInput } from '@ferry/core';
+import { buildPreservationReport, injectArchive, type Conversation, type DomSelectors, type SimpleMessageInput } from '@ferry/core';
 import * as chatgpt from '@ferry/adapter-chatgpt';
 import * as claude from '@ferry/adapter-claude';
 import * as grok from '@ferry/adapter-grok';
@@ -56,7 +56,11 @@ async function takeAway() {
     const conv = await adapter.extract({ url, fetchFn: fetch.bind(window), domScrape } as never);
     conv.manifest.exportedAt = new Date().toISOString();
     await browser.storage.local.set({ ferryConversation: conv });
-    return { ok: true, manifest: conv.manifest, branchCount: conv.branches.length, platform: adapter.id };
+    // chatgpt/claude use the platform's internal API; grok/deepseek/kimi try it first with DOM fallback;
+    // doubao/yuanbao/gemini are DOM-scrape only and cannot see branches or tool calls.
+    const apiCapable = ['chatgpt', 'claude', 'grok', 'deepseek', 'kimi'].includes(adapter.id);
+    const report = buildPreservationReport(conv, { branchCapable: apiCapable, toolCallsCapable: apiCapable });
+    return { ok: true, manifest: conv.manifest, branchCount: conv.branches.length, platform: adapter.id, report: { fields: report.fields, totals: report.totals, messages: report.messages } };
   } catch (e) {
     return { ok: false, error: String(e) };
   }
@@ -84,20 +88,50 @@ async function continueHere() {
       },
       pastePrompt: async (text) => {
         try {
-          const el = document.querySelector<HTMLElement>('div[contenteditable="true"], textarea');
-          if (!el) return false;
-          el.focus();
-          if (el instanceof HTMLTextAreaElement) {
-            el.value = text;
-            el.dispatchEvent(new Event('input', { bubbles: true }));
-          } else {
-            document.execCommand('insertText', false, text);
-          }
-          return true;
+          return await pasteIntoComposer(text, location.hostname);
         } catch { return false; }
       },
     });
   } catch (e) {
     return { ok: false, error: String(e) };
   }
+}
+
+/**
+ * Platform-aware composer insertion. The DeepSeek native-setter + React
+ * synthetic-event trick and the Gemini Quill innerHTML + triple-fired event
+ * chain are informed by Vineetpandey0/Context-Sync (MIT license,
+ * https://github.com/Vineetpandey0/Context-Sync) - thank you.
+ * The prompt is placed for review; Ferry never auto-submits.
+ */
+async function pasteIntoComposer(text: string, host: string): Promise<boolean> {
+  const el = document.querySelector<HTMLElement>('div[contenteditable="true"], textarea');
+  if (!el) return false;
+  el.focus();
+
+  if (el instanceof HTMLTextAreaElement) {
+    // React-controlled textareas (DeepSeek, Doubao): setting .value directly
+    // is invisible to React. Go through the native prototype setter, then
+    // dispatch an input event React's synthetic system picks up.
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+    if (setter) setter.call(el, text); else el.value = text;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return el.value === text;
+  }
+
+  // Contenteditable composers.
+  if (host.includes('gemini.google.com')) {
+    // Gemini's Quill editor: insertText, then triple-fire the event chain so
+    // Angular's model updates (Quill can swallow a single input event).
+    const ok = document.execCommand('insertText', false, text);
+    if (!ok) {
+      el.innerHTML = text.split('\n').map((l) => `<p>${l.replace(/</g, '&lt;')}</p>`).join('');
+    }
+    for (const type of ['input', 'keyup', 'change']) {
+      el.dispatchEvent(new Event(type, { bubbles: true }));
+    }
+    return true;
+  }
+  return document.execCommand('insertText', false, text);
 }

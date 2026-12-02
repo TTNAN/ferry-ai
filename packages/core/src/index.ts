@@ -14,6 +14,7 @@ import { createZip } from './archive.js';
 import { buildArchiveEntries, buildHandoffPrompt } from './handoff.js';
 export * from './archive.js';
 export * from './handoff.js';
+export * from './preservation.js';
 
 export interface AttachmentRef {
   id: string;
