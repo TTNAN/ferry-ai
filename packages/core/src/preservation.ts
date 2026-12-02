@@ -9,7 +9,7 @@
 
 import type { Conversation, Message } from './index.js';
 
-export type FieldStatus = 'preserved' | 'converted' | 'lost';
+export type FieldStatus = 'preserved' | 'converted' | 'lost' | 'raw-retained';
 
 export interface FieldReport {
   field: string;
@@ -25,7 +25,7 @@ export interface MessageReport {
 export interface PreservationReport {
   fields: FieldReport[];
   messages: MessageReport[];
-  totals: { preserved: number; converted: number; lost: number };
+  totals: { preserved: number; converted: number; lost: number; rawRetained: number };
 }
 
 export interface PreservationOptions {
@@ -77,12 +77,24 @@ export function buildPreservationReport(conv: Conversation, opts: PreservationOp
 
   const messages: MessageReport[] = conv.messages.map((m) => ({ messageId: m.id, fields: messageFields(m) }));
 
-  const totals = { preserved: 0, converted: 0, lost: 0 };
-  for (const f of [...fields, ...messages.flatMap((r) => r.fields)]) totals[f.status]++;
+  // When the archive keeps the platform's raw payload, nothing the readable
+  // mapping dropped is truly lost: it is retained in raw/source.json. Say so
+  // instead of scaring the user with "lost".
+  if (conv.raw !== undefined) {
+    for (const f of [...fields, ...messages.flatMap((r) => r.fields)]) {
+      if (f.status === 'lost') f.status = 'raw-retained';
+    }
+  }
+
+  const totals = { preserved: 0, converted: 0, lost: 0, rawRetained: 0 };
+  for (const f of [...fields, ...messages.flatMap((r) => r.fields)]) {
+    totals[f.status === 'raw-retained' ? 'rawRetained' : f.status]++;
+  }
   return { fields, messages, totals };
 }
 
 /** One-line bilingual summary for the popup badge. */
 export function summarizeReport(r: PreservationReport): string {
-  return `保留 ${r.totals.preserved} 项 / 转换 ${r.totals.converted} 项 / 丢失 ${r.totals.lost} 项`;
+  const base = `保留 ${r.totals.preserved} 项 / 转换 ${r.totals.converted} 项 / 丢失 ${r.totals.lost} 项`;
+  return r.totals.rawRetained > 0 ? `${base}(另有 ${r.totals.rawRetained} 项留存于 raw 层)` : base;
 }

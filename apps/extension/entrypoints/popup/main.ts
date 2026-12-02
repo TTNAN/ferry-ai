@@ -28,12 +28,18 @@ document.getElementById('take')!.onclick = async () => {
   ];
   if (r.report) {
     const t = r.report.totals;
-    lines.push(`逐项回执:保留 ${t.preserved} / 转换 ${t.converted} / 丢失 ${t.lost}`);
-    const lost = [...r.report.fields, ...r.report.messages.flatMap((m: any) => m.fields)]
-      .filter((f) => f.status === 'lost')
-      .map((f) => `  · ${f.field}${f.detail ? ' - ' + f.detail : ''}`);
+    lines.push(
+      `逐项回执:保留 ${t.preserved} / 转换 ${t.converted} / 丢失 ${t.lost}` +
+        (t.rawRetained ? ` / raw 层留存 ${t.rawRetained}` : '')
+    );
+    const all = [...r.report.fields, ...r.report.messages.flatMap((m: any) => m.fields)];
+    const fmt = (f: any) => `  · ${f.field}${f.detail ? ' - ' + f.detail : ''}`;
+    const rawRetained = all.filter((f) => f.status === 'raw-retained').map(fmt);
+    const lost = all.filter((f) => f.status === 'lost').map(fmt);
+    if (rawRetained.length)
+      lines.push('可读层未收录(raw 层留存)/ not in the readable layer (retained in raw):', ...rawRetained);
     if (lost.length) lines.push('丢失明细 / lost:', ...lost);
-    else lines.push('没有丢失项 / nothing lost.');
+    else if (!rawRetained.length) lines.push('没有丢失项 / nothing lost.');
     if (r.rawIncluded)
       lines.push(
         '存档含 raw/source.json:平台原始响应逐字留存,可能含可读层未显示的字段;上传或分享此存档即一并包含 / The archive includes raw/source.json: the platform\'s verbatim raw responses, which may contain fields not shown in the readable layer. Uploading or sharing this archive includes them.'
