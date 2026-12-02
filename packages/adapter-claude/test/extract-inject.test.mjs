@@ -58,7 +58,7 @@ test('inject() uploads archive and places prompt via hooks', async () => {
   assert.equal(uploaded[0].name, 'conv-claude-1.aictx.zip');
   assert.ok(uploaded[0].size > 100);
   assert.ok(pasted[0].includes('4 messages'));
-  assert.ok(pasted[0].includes('conversation history'));
+  assert.ok(pasted[0].includes('reference material'));
   assert.deepEqual(report.undeliverableAttachments, ['museum-ticket.pdf']);
 });
 
