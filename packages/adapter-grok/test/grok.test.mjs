@@ -28,3 +28,9 @@ test('extract falls back to DOM scrape when API fails', async () => {
   }});
   assert.equal(conv.manifest.messageCount, 2);
 });
+
+test('extract keeps the raw API payload', async () => {
+  const fetchFn = async () => ({ ok: true, status: 200, json: async () => fixture });
+  const conv = await extract({ url: 'https://grok.com/c/abc-123', fetchFn });
+  assert.deepEqual(conv.raw, fixture);
+});

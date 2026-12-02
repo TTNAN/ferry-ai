@@ -42,7 +42,9 @@ export async function extract(ctx: ExtractContext): Promise<Conversation> {
     try {
       const res = await fetchFn(`/api/chat/${convId}/segment/scroll`, { credentials: 'include', headers: { accept: 'application/json' } });
       if (res.ok) {
-        const conv = await mapKimiConversation(await res.json(), convId);
+        const rawPayload = await res.json();
+        const conv = await mapKimiConversation(rawPayload, convId);
+        conv.raw = rawPayload; // keep the platform's original payload; mapping may not know every field
         conv.manifest.exportedAt = new Date().toISOString();
         return conv;
       }

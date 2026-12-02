@@ -27,3 +27,8 @@ test('extract via API fixture', async () => {
   const conv = await extract({ url: 'https://chat.deepseek.com/a/chat/s/abc', fetchFn });
   assert.equal(conv.manifest.messageCount, 2);
 });
+test('extract keeps the raw API payload', async () => {
+  const fetchFn = async () => ({ ok: true, status: 200, json: async () => fixture });
+  const conv = await extract({ url: 'https://chat.deepseek.com/a/chat/s/abc', fetchFn });
+  assert.deepEqual(conv.raw, fixture);
+});
