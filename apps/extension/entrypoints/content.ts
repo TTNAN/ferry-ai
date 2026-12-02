@@ -1,6 +1,6 @@
 import { defineContentScript } from 'wxt/sandbox';
 import { browser } from 'wxt/browser';
-import { buildPreservationReport, injectArchive, pickFileInput, type Conversation, type DomSelectors, type FileInputLike, type SimpleMessageInput, chooseUploadPlan, buildHandoffPrompt, buildTranscript } from '@ferry/core';
+import { buildPreservationReport, injectArchive, pickFileInput, type Conversation, type DomSelectors, type FileInputLike, type SimpleMessageInput, chooseUploadPlan, buildHandoffPrompt, buildTranscript, createZip, buildArchiveEntries } from '@ferry/core';
 import * as chatgpt from '@ferry/adapter-chatgpt';
 import * as claude from '@ferry/adapter-claude';
 import * as grok from '@ferry/adapter-grok';
@@ -33,6 +33,7 @@ export default defineContentScript({
     browser.runtime.onMessage.addListener((msg: any) => {
       if (msg?.type === 'ferry:take-away') return takeAway();
       if (msg?.type === 'ferry:continue') return continueHere();
+      if (msg?.type === 'ferry:export') return exportArchive(Boolean(msg.includeRaw));
       return undefined;
     });
   },
@@ -60,7 +61,32 @@ async function takeAway() {
     // doubao/yuanbao/gemini are DOM-scrape only and cannot see branches or tool calls.
     const apiCapable = ['chatgpt', 'claude', 'grok', 'deepseek', 'kimi'].includes(adapter.id);
     const report = buildPreservationReport(conv, { branchCapable: apiCapable, toolCallsCapable: apiCapable });
-    return { ok: true, manifest: conv.manifest, branchCount: conv.branches.length, platform: adapter.id, rawIncluded: conv.raw !== undefined, report: { fields: report.fields, totals: report.totals, messages: report.messages } };
+    return { ok: true, manifest: conv.manifest, branchCount: conv.branches.length, platform: adapter.id, rawIncluded: conv.raw !== undefined, archiveBytes: createZip(buildArchiveEntries(conv)).length, report: { fields: report.fields, totals: report.totals, messages: report.messages } };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+}
+
+/**
+ * Download the archive as a file, with or without the raw layer. A blob
+ * anchor keeps this inside the page: no downloads permission, nothing
+ * sent anywhere.
+ */
+async function exportArchive(includeRaw: boolean) {
+  const { ferryConversation } = await browser.storage.local.get('ferryConversation');
+  if (!ferryConversation) return { ok: false, error: 'no captured conversation - run Take this chat first' };
+  try {
+    const conv = ferryConversation as Conversation;
+    const effective = includeRaw ? conv : { ...conv, raw: undefined };
+    const zip = createZip(buildArchiveEntries(effective));
+    const filename = `${conv.manifest.conversationId}.aictx${includeRaw ? '' : '.no-raw'}.zip`;
+    const url = URL.createObjectURL(new Blob([zip.buffer as ArrayBuffer], { type: 'application/zip' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    return { ok: true, filename, bytes: zip.length, rawIncluded: includeRaw && conv.raw !== undefined };
   } catch (e) {
     return { ok: false, error: String(e) };
   }
