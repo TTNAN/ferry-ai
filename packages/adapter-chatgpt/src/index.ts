@@ -209,6 +209,7 @@ export async function extract(ctx: AdapterContext): Promise<Conversation> {
   if (!res.ok) throw new Error(`adapter-chatgpt: backend-api returned ${res.status}`);
   const raw = (await res.json()) as RawConversation;
   const conv = await mapChatGptConversation(raw);
+  conv.raw = raw; // keep the platform's original payload; mapping may not know every field
   conv.manifest.exportedAt = new Date().toISOString();
   return conv;
 }

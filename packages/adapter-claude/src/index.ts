@@ -155,6 +155,7 @@ export async function extract(ctx: AdapterContext): Promise<Conversation> {
   if (!res.ok) throw new Error(`adapter-claude: chat_conversations returned ${res.status}`);
   const raw = (await res.json()) as RawConversation;
   const conv = await mapClaudeConversation(raw);
+  conv.raw = raw; // keep the platform's original payload; mapping may not know every field
   conv.manifest.exportedAt = new Date().toISOString();
   return conv;
 }
