@@ -1,6 +1,6 @@
 import { defineContentScript } from 'wxt/sandbox';
 import { browser } from 'wxt/browser';
-import { buildPreservationReport, injectArchive, type Conversation, type DomSelectors, type SimpleMessageInput } from '@ferry/core';
+import { buildPreservationReport, injectArchive, pickFileInput, type Conversation, type DomSelectors, type FileInputLike, type SimpleMessageInput } from '@ferry/core';
 import * as chatgpt from '@ferry/adapter-chatgpt';
 import * as claude from '@ferry/adapter-claude';
 import * as grok from '@ferry/adapter-grok';
@@ -77,12 +77,16 @@ async function continueHere() {
       uploadArchive: async (filename, bytes) => {
         try {
           const file = new File([bytes.buffer as ArrayBuffer], filename, { type: 'application/zip' });
-          // Prefer a visible, enabled file input that accepts archives; the
-          // first input[type=file] on the page is often an avatar/photo picker.
+          // Chat sites usually keep the real upload input hidden, so hidden
+          // inputs are eligible; visibility is only a tiebreak. Avatar/photo
+          // pickers (accept="image/*") rank down, zip-friendly inputs up.
           const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="file"]'));
-          const input = inputs.find((i) => !i.disabled && i.offsetParent !== null && (!i.accept || /zip|aictx|\*|\/\octet/i.test(i.accept)))
-            ?? inputs.find((i) => !i.disabled && i.offsetParent !== null)
-            ?? inputs[0];
+          const input = pickFileInput(inputs.map((i): FileInputLike & { el: HTMLInputElement } => ({
+            el: i,
+            disabled: i.disabled,
+            visible: i.offsetParent !== null,
+            accept: i.accept,
+          })))?.el;
           if (!input) return false;
           const dt = new DataTransfer();
           dt.items.add(file);

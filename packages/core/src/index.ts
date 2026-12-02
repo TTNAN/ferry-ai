@@ -18,6 +18,7 @@ import { buildArchiveEntries, buildHandoffPrompt } from './handoff.js';
 export * from './archive.js';
 export * from './handoff.js';
 export * from './preservation.js';
+export * from './pick-file-input.js';
 
 export interface AttachmentRef {
   id: string;
