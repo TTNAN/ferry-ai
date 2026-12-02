@@ -1,0 +1,50 @@
+{
+  "uuid": "conv-claude-1",
+  "name": "Tokyo itinerary",
+  "created_at": "2024-11-30T20:00:00.000Z",
+  "updated_at": "2024-11-30T20:10:00.000Z",
+  "current_leaf_message_uuid": "c4",
+  "chat_messages": [
+    {
+      "uuid": "c1",
+      "sender": "human",
+      "text": "Plan me 3 days in Tokyo.",
+      "content": [{ "type": "text", "text": "Plan me 3 days in Tokyo." }],
+      "created_at": "2024-11-30T20:00:00.000Z",
+      "parent_message_uuid": "00000000-0000-0000-0000-000000000000",
+      "files": [{ "uuid": "file-abc123", "file_name": "museum-ticket.pdf" }]
+    },
+    {
+      "uuid": "c2",
+      "sender": "assistant",
+      "text": "Day 1: Asakusa...",
+      "content": [{ "type": "text", "text": "Day 1: Asakusa..." }],
+      "created_at": "2024-11-30T20:01:00.000Z",
+      "parent_message_uuid": "c1"
+    },
+    {
+      "uuid": "c3",
+      "sender": "human",
+      "text": "Make it rainproof.",
+      "content": [{ "type": "text", "text": "Make it rainproof." }],
+      "created_at": "2024-11-30T20:05:00.000Z",
+      "parent_message_uuid": "c2"
+    },
+    {
+      "uuid": "c3b",
+      "sender": "assistant",
+      "text": "Alternative: Ueno museums instead.",
+      "content": [{ "type": "text", "text": "Alternative: Ueno museums instead." }],
+      "created_at": "2024-11-30T20:06:00.000Z",
+      "parent_message_uuid": "c2"
+    },
+    {
+      "uuid": "c4",
+      "sender": "assistant",
+      "text": "Rainproof itinerary: ...",
+      "content": [{ "type": "text", "text": "Rainproof itinerary: ..." }],
+      "created_at": "2024-11-30T20:10:00.000Z",
+      "parent_message_uuid": "c3"
+    }
+  ]
+}
