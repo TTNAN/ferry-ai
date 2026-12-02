@@ -36,5 +36,6 @@ test('buildHandoffPrompt states counts and the reference-not-memory framing', ()
   assert.ok(prompt.includes('4 messages'));
   assert.ok(prompt.includes('2 attachment(s)'));
   assert.ok(prompt.includes('1 alternate branch(es)'));
-  assert.ok(prompt.includes('conversation history'));
+  assert.ok(prompt.includes('reference material'));
+  assert.ok(!prompt.includes('shared conversation history'));
 });
