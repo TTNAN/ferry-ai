@@ -7,13 +7,15 @@ app.innerHTML = `
     <p style="margin:8px 0">把这段对话带去另一个 AI。</p>
     <button id="take" style="display:block;width:100%;margin:4px 0">带走这段对话 / Take this chat</button>
     <button id="cont" style="display:block;width:100%;margin:4px 0">在这里继续 / Continue here</button>
+    <button id="exp" style="display:block;width:100%;margin:4px 0">导出存档 / Export archive</button>
+    <button id="expnr" style="display:block;width:100%;margin:4px 0">导出(不含 raw 层)/ Export without raw</button>
     <pre id="out" style="white-space:pre-wrap;font-size:12px"></pre>
   </div>`;
 
-async function send(type: string): Promise<any> {
+async function send(msg: string | Record<string, unknown>): Promise<any> {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id) return { ok: false, error: 'no active tab' };
-  return browser.tabs.sendMessage(tab.id, { type });
+  return browser.tabs.sendMessage(tab.id, typeof msg === 'string' ? { type: msg } : msg);
 }
 
 document.getElementById('take')!.onclick = async () => {
@@ -23,9 +25,11 @@ document.getElementById('take')!.onclick = async () => {
     out.textContent = `失败:${r?.error ?? '请先打开一个支持的对话页 / open a supported chat page first'}`;
     return;
   }
+  const size = r.archiveBytes ? (r.archiveBytes > 1_000_000 ? `${(r.archiveBytes / 1_000_000).toFixed(1)} MB` : `${Math.ceil(r.archiveBytes / 1000)} KB`) : null;
   const lines = [
     `已捕获并校验(${r.platform}):${r.manifest.messageCount} 条消息、${r.manifest.attachmentCount} 个附件、${r.branchCount} 条分支。`,
   ];
+  if (size) lines.push(`存档大小 / archive size: ${size}`);
   if (r.report) {
     const t = r.report.totals;
     lines.push(
@@ -61,3 +65,13 @@ document.getElementById('cont')!.onclick = async () => {
   else
     out.textContent = '存档附件和引导语已就位,请检查后自己点发送。';
 };
+
+async function exportZip(includeRaw: boolean) {
+  const r = await send({ type: 'ferry:export', includeRaw });
+  const out = document.getElementById('out')!;
+  out.textContent = r?.ok
+    ? `已导出 ${r.filename}(${r.bytes > 1_000_000 ? (r.bytes / 1_000_000).toFixed(1) + ' MB' : Math.ceil(r.bytes / 1000) + ' KB'})${includeRaw ? '' : ',不含 raw 层'}`
+    : `失败:${r?.error ?? '请先带走一段对话 / take a chat first'}`;
+}
+document.getElementById('exp')!.onclick = () => exportZip(true);
+document.getElementById('expnr')!.onclick = () => exportZip(false);
