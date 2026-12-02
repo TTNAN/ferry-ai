@@ -193,9 +193,18 @@ export async function extract(ctx: AdapterContext): Promise<Conversation> {
   if (!idFromUrl) throw new Error('adapter-chatgpt: no conversation id in URL (open a chat first)');
   const fetchFn = ctx.fetchFn ?? globalThis.fetch;
   if (!fetchFn) throw new Error('adapter-chatgpt: fetch is unavailable in this context');
-  const res = await fetchFn(`/backend-api/conversation/${idFromUrl}`, {
+  // ChatGPT's backend-api requires the session access token as a Bearer
+  // header; cookies alone get a 401. Fetch it the same way the page does.
+  const sessionRes = await fetchFn('/api/auth/session', {
     credentials: 'include',
     headers: { accept: 'application/json' },
+  });
+  if (!sessionRes.ok) throw new Error(`adapter-chatgpt: /api/auth/session returned ${sessionRes.status} (logged in?)`);
+  const session = (await sessionRes.json()) as { accessToken?: string };
+  if (!session.accessToken) throw new Error('adapter-chatgpt: no accessToken in session (logged in?)');
+  const res = await fetchFn(`/backend-api/conversation/${idFromUrl}`, {
+    credentials: 'include',
+    headers: { accept: 'application/json', authorization: `Bearer ${session.accessToken}` },
   });
   if (!res.ok) throw new Error(`adapter-chatgpt: backend-api returned ${res.status}`);
   const raw = (await res.json()) as RawConversation;
