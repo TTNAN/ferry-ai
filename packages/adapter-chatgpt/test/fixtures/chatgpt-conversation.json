@@ -1,0 +1,53 @@
+{
+  "title": "Trip planning to Tokyo",
+  "conversation_id": "conv-fixture-001",
+  "current_node": "m4",
+  "mapping": {
+    "root": { "id": "root", "parent": null, "children": ["m1"], "message": null },
+    "m1": {
+      "id": "m1", "parent": "root", "children": ["m2"],
+      "message": {
+        "id": "m1", "author": { "role": "user" }, "create_time": 1733000000,
+        "content": { "content_type": "text", "parts": ["Plan me 3 days in Tokyo."] },
+        "metadata": {}
+      }
+    },
+    "m2": {
+      "id": "m2", "parent": "m1", "children": ["m3", "m3b"],
+      "message": {
+        "id": "m2", "author": { "role": "assistant" }, "create_time": 1733000005,
+        "content": { "content_type": "text", "parts": ["Day 1: Asakusa..."] },
+        "metadata": { "model_slug": "gpt-4o" }
+      }
+    },
+    "m3": {
+      "id": "m3", "parent": "m2", "children": ["m4"],
+      "message": {
+        "id": "m3", "author": { "role": "user" }, "create_time": 1733000010,
+        "content": {
+          "content_type": "multimodal_text",
+          "parts": ["Add this museum: ", { "content_type": "asset_pointer", "asset_pointer": "file-service://file-abc123" }]
+        },
+        "metadata": {
+          "attachments": [{ "id": "file-abc123", "name": "museum-ticket.pdf", "mime_type": "application/pdf", "size": 102400 }]
+        }
+      }
+    },
+    "m3b": {
+      "id": "m3b", "parent": "m2", "children": [],
+      "message": {
+        "id": "m3b", "author": { "role": "assistant" }, "create_time": 1733000008,
+        "content": { "content_type": "text", "parts": ["Day 1 (alt): Ueno instead..."] },
+        "metadata": { "model_slug": "gpt-4o" }
+      }
+    },
+    "m4": {
+      "id": "m4", "parent": "m3", "children": [],
+      "message": {
+        "id": "m4", "author": { "role": "assistant" }, "create_time": 1733000020,
+        "content": { "content_type": "text", "parts": ["Updated itinerary with the museum."] },
+        "metadata": { "model_slug": "gpt-4o" }
+      }
+    }
+  }
+}
