@@ -31,7 +31,7 @@ export function buildHandoffPrompt(conv: Conversation): string {
     `It contains ${conv.manifest.messageCount} messages` +
       (conv.manifest.attachmentCount > 0 ? ` and references ${conv.manifest.attachmentCount} attachment(s).` : '.') +
       (conv.branches.length > 0 ? ` It also includes ${conv.branches.length} alternate branch(es) I explored.` : ''),
-    'Please read the archive, treat it as our shared conversation history so far, and continue from the last message. Confirm your understanding in one short paragraph before answering my next message.',
+    'Please read the archive and treat it as reference material I brought over: an accurate record of that conversation, not your own memory of talking to me. Then continue from its last message. Confirm your understanding in one short paragraph before answering my next message.',
   ];
   return parts.join(' ');
 }

@@ -3,3 +3,4 @@ dist/
 .output/
 .wxt/
 *.log
+tools/harness/ferry-harness.js

@@ -46,11 +46,22 @@ test('extract() reads backend-api via injected fetch (no network)', async () => 
   const calls = [];
   const fetchFn = async (url, opts) => {
     calls.push({ url, opts });
+    if (url === '/api/auth/session') return { ok: true, json: async () => ({ accessToken: 'tok-123' }) };
     return { ok: true, json: async () => fixture };
   };
   const conv = await extract({ url: 'https://chatgpt.com/c/conv-fixture-001', fetchFn });
-  assert.equal(calls[0].url, '/backend-api/conversation/conv-fixture-001');
-  assert.equal(calls[0].opts.credentials, 'include');
+  assert.equal(calls[0].url, '/api/auth/session');
+  assert.equal(calls[1].url, '/backend-api/conversation/conv-fixture-001');
+  assert.equal(calls[1].opts.credentials, 'include');
+  assert.equal(calls[1].opts.headers.authorization, 'Bearer tok-123');
   assert.equal(conv.manifest.sourcePlatform, 'chatgpt');
   assert.notEqual(conv.manifest.exportedAt, new Date(0).toISOString());
+});
+
+test('extract() fails clearly when the session has no accessToken', async () => {
+  const fetchFn = async (url) => ({ ok: true, json: async () => ({}) });
+  await assert.rejects(
+    extract({ url: 'https://chatgpt.com/c/conv-fixture-001', fetchFn }),
+    /no accessToken/,
+  );
 });
