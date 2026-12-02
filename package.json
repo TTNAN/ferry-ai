@@ -11,9 +11,10 @@
   ],
   "scripts": {
     "build": "npm run build -w packages/core -w packages/adapter-chatgpt -w packages/adapter-claude -w packages/adapter-grok -w packages/adapter-deepseek -w packages/adapter-kimi -w packages/adapter-doubao -w packages/adapter-yuanbao -w packages/adapter-gemini",
-    "typecheck": "npm run typecheck -w packages/core -w packages/adapter-chatgpt",
+    "typecheck": "npm run typecheck -w packages/core -w packages/adapter-chatgpt -w packages/adapter-claude -w packages/adapter-grok -w packages/adapter-deepseek -w packages/adapter-kimi -w packages/adapter-doubao -w packages/adapter-yuanbao -w packages/adapter-gemini",
     "test": "npm run build && node --test packages/core/test/core.test.mjs packages/adapter-chatgpt/test/extract.test.mjs packages/adapter-claude/test/extract-inject.test.mjs packages/adapter-grok/test/grok.test.mjs packages/adapter-deepseek/test/deepseek.test.mjs packages/adapter-kimi/test/kimi.test.mjs packages/adapter-doubao/test/doubao.test.mjs packages/adapter-yuanbao/test/yuanbao.test.mjs packages/adapter-gemini/test/gemini.test.mjs packages/core/test/preservation.test.mjs",
-    "build:harness": "esbuild tools/harness/entry.ts --bundle --format=iife --outfile=tools/harness/ferry-harness.js"
+    "build:harness": "esbuild tools/harness/entry.ts --bundle --format=iife --outfile=tools/harness/ferry-harness.js",
+    "pretypecheck": "npm run build"
   },
   "devDependencies": {
     "typescript": "^5.6.0",

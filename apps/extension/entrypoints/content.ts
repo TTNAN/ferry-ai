@@ -77,7 +77,12 @@ async function continueHere() {
       uploadArchive: async (filename, bytes) => {
         try {
           const file = new File([bytes.buffer as ArrayBuffer], filename, { type: 'application/zip' });
-          const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+          // Prefer a visible, enabled file input that accepts archives; the
+          // first input[type=file] on the page is often an avatar/photo picker.
+          const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="file"]'));
+          const input = inputs.find((i) => !i.disabled && i.offsetParent !== null && (!i.accept || /zip|aictx|\*|\/\octet/i.test(i.accept)))
+            ?? inputs.find((i) => !i.disabled && i.offsetParent !== null)
+            ?? inputs[0];
           if (!input) return false;
           const dt = new DataTransfer();
           dt.items.add(file);
@@ -126,7 +131,7 @@ async function pasteIntoComposer(text: string, host: string): Promise<boolean> {
     // Angular's model updates (Quill can swallow a single input event).
     const ok = document.execCommand('insertText', false, text);
     if (!ok) {
-      el.innerHTML = text.split('\n').map((l) => `<p>${l.replace(/</g, '&lt;')}</p>`).join('');
+      el.innerHTML = text.split('\n').map((l) => `<p>${l.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>`).join('');
     }
     for (const type of ['input', 'keyup', 'change']) {
       el.dispatchEvent(new Event(type, { bubbles: true }));
