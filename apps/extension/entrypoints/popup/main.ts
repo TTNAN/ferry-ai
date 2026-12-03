@@ -83,7 +83,10 @@ async function send(msg: string | Record<string, unknown>): Promise<any> {
 
 async function loadStored(): Promise<Conversation | undefined> {
   const { ferryConversation } = await browser.storage.local.get('ferryConversation');
-  return ferryConversation as Conversation | undefined;
+  const conv = ferryConversation as Conversation | undefined;
+  // An archive with 0 messages is a failed capture: treat it as nothing stored,
+  // so export/copy/continue cannot hand an empty archive to anything.
+  return conv && conv.messages && conv.messages.length > 0 ? conv : undefined;
 }
 
 function downloadZip(conv: Conversation, includeRaw: boolean): { filename: string; bytes: number } {
@@ -204,7 +207,7 @@ async function exportZip(includeRaw: boolean) {
   // Built in the popup from local storage: works on any tab, supported or not.
   const conv = await loadStored();
   if (!conv) {
-    out.textContent = '失败:请先带走一段对话 / take a chat first';
+    out.textContent = '失败:请先带走一段对话 / take a chat first (没有可导出的内容:上次带走为 0 条消息或还没带走 / nothing to export: the last take captured 0 messages or none was taken)';
     return;
   }
   const { filename, bytes } = downloadZip(conv, includeRaw);

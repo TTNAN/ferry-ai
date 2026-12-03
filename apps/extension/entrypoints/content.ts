@@ -56,6 +56,10 @@ async function takeAway() {
   try {
     const conv = await adapter.extract({ url, fetchFn: fetch.bind(window), domScrape } as never);
     conv.manifest.exportedAt = new Date().toISOString();
+    if (conv.messages.length === 0) {
+      // Never store or hand over an empty archive: a 0-message capture means the read failed.
+      return { ok: false, error: '没有读到任何消息(0 条),不会生成存档。请滚动一下对话再试一次,仍然不行请截图反馈。 / No messages were captured (0), so no archive was made. Scroll the chat once and retry; if it persists, send a screenshot.' };
+    }
     await browser.storage.local.set({ ferryConversation: conv });
     // chatgpt/claude use the platform's internal API; grok/deepseek/kimi try it first with DOM fallback;
     // doubao/yuanbao/gemini are DOM-scrape only and cannot see branches or tool calls.
@@ -99,6 +103,9 @@ async function continueHere() {
   const { ferryConversation } = await browser.storage.local.get('ferryConversation');
   if (!ferryConversation) return { ok: false, error: 'no captured conversation - run Take this chat first' };
   const conv = ferryConversation as Conversation;
+  if (!conv.messages || conv.messages.length === 0) {
+    return { ok: false, error: '已存的存档里没有消息(0 条),不能继续。请重新"带走这段对话"。 / The stored archive has 0 messages, so Continue is blocked. Take the chat again.' };
+  }
   const listInputs = () =>
     Array.from(document.querySelectorAll<HTMLInputElement>('input[type="file"]')).map(
       (i): FileInputLike & { el: HTMLInputElement } => ({
