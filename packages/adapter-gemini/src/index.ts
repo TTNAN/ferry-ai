@@ -30,7 +30,7 @@ export const domSelectors: DomSelectors = {
 
 export async function extract(ctx: ExtractContext): Promise<Conversation> {
   if (!ctx.domScrape) throw new Error('adapter-gemini: DOM-scrape-only adapter needs the in-page scrape hook');
-  const raw = ctx.domScrape(domSelectors);
+  const raw = await ctx.domScrape(domSelectors);
   // Gemini renders each user line twice (one aria-hidden copy): drop consecutive duplicates.
   const messages = raw.filter((m, i) => i === 0 || m.content !== raw[i - 1].content || m.role !== raw[i - 1].role);
   const conv = await buildConversation({

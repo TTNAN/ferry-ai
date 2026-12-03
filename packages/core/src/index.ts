@@ -21,6 +21,7 @@ export * from './handoff.js';
 export * from './transcript.js';
 export * from './preservation.js';
 export * from './pick-file-input.js';
+export * from './scroll-collect.js';
 
 export interface AttachmentRef {
   id: string;
@@ -245,5 +246,5 @@ export interface ExtractContext {
   url: string;
   fetchFn?: typeof fetch;
   /** In-page DOM scrape hook (extension content script supplies this). */
-  domScrape?: (selectors: DomSelectors) => SimpleMessageInput[];
+  domScrape?: (selectors: DomSelectors) => SimpleMessageInput[] | Promise<SimpleMessageInput[]>;
 }

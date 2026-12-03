@@ -1,6 +1,6 @@
 import { defineContentScript } from 'wxt/sandbox';
 import { browser } from 'wxt/browser';
-import { buildPreservationReport, injectArchive, pickFileInput, type Conversation, type DomSelectors, type FileInputLike, type SimpleMessageInput, chooseUploadPlan, buildHandoffPrompt, buildTranscript, createZip, buildArchiveEntries } from '@ferry/core';
+import { buildPreservationReport, injectArchive, pickFileInput, type Conversation, type DomSelectors, type FileInputLike, type SimpleMessageInput, chooseUploadPlan, buildHandoffPrompt, buildTranscript, createZip, buildArchiveEntries, collectFullHistory, captureWarnings } from '@ferry/core';
 import * as chatgpt from '@ferry/adapter-chatgpt';
 import * as claude from '@ferry/adapter-claude';
 import * as grok from '@ferry/adapter-grok';
@@ -48,14 +48,49 @@ function pageTitle(): string | null {
   return t.length > 0 ? t : null;
 }
 
-function domScrape(selectors: DomSelectors): SimpleMessageInput[] {
-  const nodes = Array.from(document.querySelectorAll(`${selectors.user}, ${selectors.assistant}`));
-  return nodes
-    .map((el) => ({
-      role: (el.matches(selectors.user) ? 'user' : 'assistant') as 'user' | 'assistant',
-      content: (el.textContent ?? '').trim(),
-    }))
-    .filter((m) => m.content.length > 0);
+/** Warnings from the most recent page scrape (partial-capture signs), read by takeAway after extract. */
+let lastCaptureWarnings: string[] = [];
+
+/** Nearest scrollable ancestor of the message list, or the page itself. */
+function findScroller(el: Element | null): HTMLElement {
+  let cur: HTMLElement | null = el?.parentElement ?? null;
+  while (cur) {
+    if (cur.scrollHeight > cur.clientHeight + 40) return cur;
+    cur = cur.parentElement;
+  }
+  return (document.scrollingElement as HTMLElement) ?? document.documentElement;
+}
+
+/**
+ * Chat lists lazy-load older turns when scrolled to the top, and virtualized
+ * lists unmount turns that leave the viewport, so a plain querySelectorAll
+ * reads only the rendered window. Load the full history first
+ * (collectFullHistory), then read; restore the user's scroll position after.
+ */
+async function domScrape(selectors: DomSelectors): Promise<SimpleMessageInput[]> {
+  const snapshot = (): SimpleMessageInput[] =>
+    Array.from(document.querySelectorAll(`${selectors.user}, ${selectors.assistant}`))
+      .map((el) => ({
+        role: (el.matches(selectors.user) ? 'user' : 'assistant') as 'user' | 'assistant',
+        content: (el.textContent ?? '').trim(),
+      }))
+      .filter((m) => m.content.length > 0);
+  const scroller = findScroller(document.querySelector(`${selectors.user}, ${selectors.assistant}`));
+  const home = scroller.scrollTop;
+  try {
+    const r = await collectFullHistory({
+      snapshot,
+      metrics: () => ({ top: scroller.scrollTop, height: scroller.scrollHeight, view: scroller.clientHeight }),
+      scrollTo: (top) => {
+        scroller.scrollTop = top;
+      },
+      sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
+    });
+    lastCaptureWarnings = captureWarnings(r.messages, r);
+    return r.messages;
+  } finally {
+    scroller.scrollTop = home;
+  }
 }
 
 async function takeAway() {
@@ -63,6 +98,7 @@ async function takeAway() {
   const adapter = adapters.find((a) => a.matches(url));
   if (!adapter) return { ok: false, error: 'unsupported site' };
   try {
+    lastCaptureWarnings = [];
     const conv = await adapter.extract({ url, fetchFn: fetch.bind(window), domScrape } as never);
     conv.manifest.exportedAt = new Date().toISOString();
     if (!conv.manifest.title) conv.manifest.title = pageTitle();
@@ -75,7 +111,7 @@ async function takeAway() {
     // doubao/yuanbao/gemini are DOM-scrape only and cannot see branches or tool calls.
     const apiCapable = ['chatgpt', 'claude', 'grok', 'deepseek', 'kimi'].includes(adapter.id);
     const report = buildPreservationReport(conv, { branchCapable: apiCapable, toolCallsCapable: apiCapable });
-    return { ok: true, manifest: conv.manifest, branchCount: conv.branches.length, platform: adapter.id, rawIncluded: conv.raw !== undefined, archiveBytes: createZip(buildArchiveEntries(conv)).length, report: { fields: report.fields, totals: report.totals, messages: report.messages } };
+    return { ok: true, manifest: conv.manifest, branchCount: conv.branches.length, platform: adapter.id, rawIncluded: conv.raw !== undefined, archiveBytes: createZip(buildArchiveEntries(conv)).length, warnings: lastCaptureWarnings.length ? lastCaptureWarnings : undefined, report: { fields: report.fields, totals: report.totals, messages: report.messages } };
   } catch (e) {
     return { ok: false, error: String(e) };
   }

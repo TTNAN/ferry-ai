@@ -190,6 +190,8 @@ document.getElementById('take')!.onclick = async () => {
         '存档含 raw/source.json:平台原始响应逐字留存,可能含可读层未显示的字段;上传或分享此存档即一并包含 / The archive includes raw/source.json: the platform\'s verbatim raw responses, which may contain fields not shown in the readable layer. Uploading or sharing this archive includes them.'
       );
   }
+  if (r.warnings?.length)
+    lines.push('注意:这次读取可能不完整 / this capture may be incomplete:', ...r.warnings.map((w: string) => `  · ${w}`));
   out.textContent = lines.join('\n');
 };
 document.getElementById('cont')!.onclick = async () => {

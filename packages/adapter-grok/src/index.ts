@@ -93,7 +93,7 @@ export async function extract(ctx: ExtractContext): Promise<Conversation> {
     }
   }
   if (ctx.domScrape) {
-    const conv = await buildConversation({ sourcePlatform: id, conversationId: convId, messages: ctx.domScrape(domSelectors) });
+    const conv = await buildConversation({ sourcePlatform: id, conversationId: convId, messages: await ctx.domScrape(domSelectors) });
     conv.manifest.exportedAt = new Date().toISOString();
     if (conv.messages.length > 0) return conv;
   }
