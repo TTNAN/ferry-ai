@@ -39,9 +39,13 @@ export interface PreservationOptions {
 
 function messageFields(m: Message): FieldReport[] {
   const fields: FieldReport[] = [];
-  fields.push(m.content.length > 0
-    ? { field: 'content', status: 'preserved' }
-    : { field: 'content', status: 'lost', detail: 'empty message body' });
+  if (m.conversionNote) {
+    fields.push({ field: 'content', status: 'converted', detail: m.conversionNote });
+  } else {
+    fields.push(m.content.length > 0
+      ? { field: 'content', status: 'preserved' }
+      : { field: 'content', status: 'lost', detail: 'empty message body' });
+  }
   fields.push(m.createdAt !== null
     ? { field: 'timestamp', status: 'preserved' }
     : { field: 'timestamp', status: 'lost', detail: 'source did not expose a timestamp' });
@@ -73,6 +77,10 @@ export function buildPreservationReport(conv: Conversation, opts: PreservationOp
   const hasToolRoles = conv.messages.some((m) => m.role === 'tool_call' || m.role === 'tool_result' || m.role === 'reasoning');
   if (!hasToolRoles && opts.toolCallsCapable === false) {
     fields.push({ field: 'toolCalls', status: 'lost', detail: 'this adapter cannot capture tool calls or reasoning' });
+  }
+
+  for (const o of conv.omissions ?? []) {
+    fields.push({ field: `omitted:${o.kind}`, status: 'lost', detail: `${o.count} 条/项 - ${o.detail}` });
   }
 
   const messages: MessageReport[] = conv.messages.map((m) => ({ messageId: m.id, fields: messageFields(m) }));

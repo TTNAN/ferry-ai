@@ -38,6 +38,10 @@ export interface Message {
   parentId: string | null;
   role: 'user' | 'assistant' | 'system' | 'tool_call' | 'tool_result' | 'reasoning';
   content: string;
+  /** Set when the readable layer had to change the source content (recap
+   *  folding, markup cleanup, unsupported content type). The receipt reports
+   *  the field as converted with this note; the original stays in raw. */
+  conversionNote?: string;
   createdAt: string | null;
   model?: string;
   attachments: AttachmentRef[];
@@ -63,10 +67,22 @@ export interface Manifest {
   exportedAt: string;
 }
 
+export interface ConversationOmission {
+  /** What was deliberately left out of the readable layer, e.g. reasoning_recap. */
+  kind: string;
+  count: number;
+  /** Bilingual why/where, shown on the receipt. */
+  detail: string;
+}
+
 export interface Conversation {
   manifest: Manifest;
   messages: Message[];
   branches: Branch[];
+  /** Source items deliberately excluded from the readable layer (e.g.
+   *  thinking-recap nodes). Never silent: the receipt lists every omission,
+   *  and the items stay in raw when a raw layer exists. */
+  omissions?: ConversationOmission[];
   /** The source platform's original payload, kept verbatim when the adapter
    *  can capture it. Mapping can drop fields a schema does not know yet;
    *  raw is the guarantee that nothing is silently lost. Archived as

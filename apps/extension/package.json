@@ -1,6 +1,6 @@
 {
   "name": "@ferry/extension",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "Ferry browser extension shell (WXT, MV3).",
   "license": "GPL-3.0-only",
   "type": "module",
