@@ -165,7 +165,8 @@ document.getElementById('take')!.onclick = async () => {
   if (r.report) {
     const t = r.report.totals;
     lines.push(
-      `逐项回执:保留 ${t.preserved} / 转换 ${t.converted} / 丢失 ${t.lost}` +
+      `逐项回执:保留 ${t.preserved} / 转换 ${t.converted} / Ferry 丢失 ${t.lost}` +
+        (t.notProvided ? ` / 来源未提供 ${t.notProvided}` : '') +
         (t.rawRetained ? ` / raw 层留存 ${t.rawRetained}` : '')
     );
     const all = [...r.report.fields, ...r.report.messages.flatMap((m: any) => m.fields)];
@@ -174,8 +175,16 @@ document.getElementById('take')!.onclick = async () => {
     const lost = all.filter((f) => f.status === 'lost').map(fmt);
     if (rawRetained.length)
       lines.push('可读层未收录(raw 层留存)/ not in the readable layer (retained in raw):', ...rawRetained);
-    if (lost.length) lines.push('丢失明细 / lost:', ...lost);
-    else if (!rawRetained.length) lines.push('没有丢失项 / nothing lost.');
+    // "Not provided" = the source never exposed it; collapse repeats per field.
+    const np = new Map<string, number>();
+    for (const f of all.filter((x) => x.status === 'not-provided')) np.set(f.field, (np.get(f.field) ?? 0) + 1);
+    if (np.size)
+      lines.push(
+        '来源没有提供(不是 Ferry 丢的)/ not provided by the source (not lost by Ferry):',
+        ...[...np].map(([field, n]) => `  · ${field}${n > 1 ? `:${n} 条消息都没有 / not provided for ${n} messages` : ''}`)
+      );
+    if (lost.length) lines.push('Ferry 丢失明细 / lost by Ferry:', ...lost);
+    else if (!rawRetained.length) lines.push('Ferry 没有丢失任何内容 / nothing lost by Ferry.');
     if (r.rawIncluded)
       lines.push(
         '存档含 raw/source.json:平台原始响应逐字留存,可能含可读层未显示的字段;上传或分享此存档即一并包含 / The archive includes raw/source.json: the platform\'s verbatim raw responses, which may contain fields not shown in the readable layer. Uploading or sharing this archive includes them.'

@@ -39,6 +39,15 @@ export default defineContentScript({
   },
 });
 
+/** The tab title minus the site's brand suffix; null when it is only the brand. Used when the platform API gave no title. */
+function pageTitle(): string | null {
+  const brands = /^(kimi|gemini|google gemini|claude|chatgpt|grok|deepseek|豆包|元宝|腾讯元宝|doubao|yuanbao|new chat|新对话|新会话)$/i;
+  const parts = document.title.split(/\s+[-|·–—]\s+/).map((x) => x.trim()).filter(Boolean);
+  const kept = parts.filter((x) => !brands.test(x));
+  const t = kept.join(' - ').trim();
+  return t.length > 0 ? t : null;
+}
+
 function domScrape(selectors: DomSelectors): SimpleMessageInput[] {
   const nodes = Array.from(document.querySelectorAll(`${selectors.user}, ${selectors.assistant}`));
   return nodes
@@ -56,6 +65,7 @@ async function takeAway() {
   try {
     const conv = await adapter.extract({ url, fetchFn: fetch.bind(window), domScrape } as never);
     conv.manifest.exportedAt = new Date().toISOString();
+    if (!conv.manifest.title) conv.manifest.title = pageTitle();
     if (conv.messages.length === 0) {
       // Never store or hand over an empty archive: a 0-message capture means the read failed.
       return { ok: false, error: '没有读到任何消息(0 条),不会生成存档。请滚动一下对话再试一次,仍然不行请截图反馈。 / No messages were captured (0), so no archive was made. Scroll the chat once and retry; if it persists, send a screenshot.' };

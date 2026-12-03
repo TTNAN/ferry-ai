@@ -18,7 +18,7 @@ test('full-fidelity conversation: everything preserved', async () => {
   assert.ok(r.totals.preserved > 0);
 });
 
-test('DOM-scrape conversation: timestamps lost, branches flagged when adapter cannot see them', async () => {
+test('DOM-scrape conversation: timestamps not provided, branches flagged when adapter cannot see them', async () => {
   const conv = await buildConversation({
     sourcePlatform: 'yuanbao',
     conversationId: 'c2',
@@ -28,8 +28,10 @@ test('DOM-scrape conversation: timestamps lost, branches flagged when adapter ca
     ],
   });
   const r = buildPreservationReport(conv, { branchCapable: false, toolCallsCapable: false });
-  const lostFields = [...r.fields, ...r.messages.flatMap((m) => m.fields)].filter((f) => f.status === 'lost');
-  assert.ok(lostFields.some((f) => f.field === 'timestamp'));
+  const allF = [...r.fields, ...r.messages.flatMap((m) => m.fields)];
+  const lostFields = allF.filter((f) => f.status === 'lost');
+  assert.ok(allF.some((f) => f.field === 'timestamp' && f.status === 'not-provided'), 'missing timestamps are not-provided, not lost');
+  assert.equal(lostFields.some((f) => f.field === 'timestamp'), false);
   assert.ok(lostFields.some((f) => f.field === 'branches'));
   assert.ok(lostFields.some((f) => f.field === 'toolCalls'));
   assert.equal(lostFields.some((f) => f.field === 'content'), false);
@@ -85,8 +87,17 @@ test('with a raw layer, lost fields are reported as retained in raw, not lost', 
   };
   const r = buildPreservationReport(conv, { branchCapable: false, toolCallsCapable: false });
   assert.equal(r.totals.lost, 0);
-  assert.ok(r.totals.rawRetained >= 3, `expected title/timestamp/attachment raw-retained, got ${r.totals.rawRetained}`);
+  assert.ok(r.totals.rawRetained >= 1, `expected attachment raw-retained, got ${r.totals.rawRetained}`);
+  assert.equal(r.totals.notProvided, 2, 'title and timestamp were never provided by the source');
   const all = [...r.fields, ...r.messages.flatMap((m) => m.fields)];
   assert.ok(all.every((f) => f.status !== 'lost'));
   assert.match(summarizeReport(r), /raw 层/);
+});
+
+test('receipt separates source-not-provided from lost; summary says so', async () => {
+  const conv = await buildConversation({ sourcePlatform: 'kimi', conversationId: 'k1', messages: [{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }] });
+  const r = buildPreservationReport(conv, { branchCapable: true, toolCallsCapable: true });
+  assert.equal(r.totals.lost, 0);
+  assert.equal(r.totals.notProvided, 3); // title + 2 timestamps
+  assert.match(summarizeReport(r), /来源未提供 3 项\(非 Ferry 丢失\)/);
 });
