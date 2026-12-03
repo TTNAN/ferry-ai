@@ -1,6 +1,6 @@
 import { defineContentScript } from 'wxt/sandbox';
 import { browser } from 'wxt/browser';
-import { buildPreservationReport, injectArchive, pickFileInput, type Conversation, type DomSelectors, type FileInputLike, type SimpleMessageInput, chooseUploadPlan, buildHandoffPrompt, buildTranscript, createZip, buildArchiveEntries } from '@ferry/core';
+import { buildPreservationReport, injectArchive, pickFileInput, type Conversation, type DomSelectors, type FileInputLike, type SimpleMessageInput, chooseUploadPlan, buildHandoffPrompt, buildTranscript, createZip, buildArchiveEntries, collectFullHistory, captureWarnings } from '@ferry/core';
 import * as chatgpt from '@ferry/adapter-chatgpt';
 import * as claude from '@ferry/adapter-claude';
 import * as grok from '@ferry/adapter-grok';
@@ -9,6 +9,12 @@ import * as kimi from '@ferry/adapter-kimi';
 import * as doubao from '@ferry/adapter-doubao';
 import * as yuanbao from '@ferry/adapter-yuanbao';
 import * as gemini from '@ferry/adapter-gemini';
+import { S, langFrom, type Lang } from '../lib/strings';
+
+async function getLang(): Promise<Lang> {
+  const { ferryLang } = await browser.storage.local.get('ferryLang');
+  return langFrom(browser.i18n?.getUILanguage?.(), ferryLang);
+}
 
 interface Adapter {
   id: string;
@@ -39,14 +45,58 @@ export default defineContentScript({
   },
 });
 
-function domScrape(selectors: DomSelectors): SimpleMessageInput[] {
-  const nodes = Array.from(document.querySelectorAll(`${selectors.user}, ${selectors.assistant}`));
-  return nodes
-    .map((el) => ({
-      role: (el.matches(selectors.user) ? 'user' : 'assistant') as 'user' | 'assistant',
-      content: (el.textContent ?? '').trim(),
-    }))
-    .filter((m) => m.content.length > 0);
+/** The tab title minus the site's brand suffix; null when it is only the brand. Used when the platform API gave no title. */
+function pageTitle(): string | null {
+  const brands = /^(kimi|gemini|google gemini|claude|chatgpt|grok|deepseek|豆包|元宝|腾讯元宝|doubao|yuanbao|new chat|新对话|新会话)$/i;
+  const parts = document.title.split(/\s+[-|·–—]\s+/).map((x) => x.trim()).filter(Boolean);
+  const kept = parts.filter((x) => !brands.test(x));
+  const t = kept.join(' - ').trim();
+  return t.length > 0 ? t : null;
+}
+
+/** Warnings from the most recent page scrape (partial-capture signs), read by takeAway after extract. */
+let lastCaptureWarnings: string[] = [];
+
+/** Nearest scrollable ancestor of the message list, or the page itself. */
+function findScroller(el: Element | null): HTMLElement {
+  let cur: HTMLElement | null = el?.parentElement ?? null;
+  while (cur) {
+    if (cur.scrollHeight > cur.clientHeight + 40) return cur;
+    cur = cur.parentElement;
+  }
+  return (document.scrollingElement as HTMLElement) ?? document.documentElement;
+}
+
+/**
+ * Chat lists lazy-load older turns when scrolled to the top, and virtualized
+ * lists unmount turns that leave the viewport, so a plain querySelectorAll
+ * reads only the rendered window. Load the full history first
+ * (collectFullHistory), then read; restore the user's scroll position after.
+ */
+async function domScrape(selectors: DomSelectors): Promise<SimpleMessageInput[]> {
+  const snapshot = (): SimpleMessageInput[] =>
+    Array.from(document.querySelectorAll(`${selectors.user}, ${selectors.assistant}`))
+      .map((el) => ({
+        role: (el.matches(selectors.user) ? 'user' : 'assistant') as 'user' | 'assistant',
+        content: (el.textContent ?? '').trim(),
+      }))
+      .filter((m) => m.content.length > 0);
+  const scroller = findScroller(document.querySelector(`${selectors.user}, ${selectors.assistant}`));
+  const home = scroller.scrollTop;
+  try {
+    const r = await collectFullHistory({
+      snapshot,
+      metrics: () => ({ top: scroller.scrollTop, height: scroller.scrollHeight, view: scroller.clientHeight }),
+      scrollTo: (top) => {
+        scroller.scrollTop = top;
+      },
+      sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
+    });
+    lastCaptureWarnings = captureWarnings(r.messages, r, await getLang());
+    return r.messages;
+  } finally {
+    scroller.scrollTop = home;
+  }
 }
 
 async function takeAway() {
@@ -54,18 +104,20 @@ async function takeAway() {
   const adapter = adapters.find((a) => a.matches(url));
   if (!adapter) return { ok: false, error: 'unsupported site' };
   try {
+    lastCaptureWarnings = [];
     const conv = await adapter.extract({ url, fetchFn: fetch.bind(window), domScrape } as never);
     conv.manifest.exportedAt = new Date().toISOString();
+    if (!conv.manifest.title) conv.manifest.title = pageTitle();
     if (conv.messages.length === 0) {
       // Never store or hand over an empty archive: a 0-message capture means the read failed.
-      return { ok: false, error: '没有读到任何消息(0 条),不会生成存档。请滚动一下对话再试一次,仍然不行请截图反馈。 / No messages were captured (0), so no archive was made. Scroll the chat once and retry; if it persists, send a screenshot.' };
+      return { ok: false, error: S.zeroCaptured[await getLang()] };
     }
     await browser.storage.local.set({ ferryConversation: conv });
     // chatgpt/claude use the platform's internal API; grok/deepseek/kimi try it first with DOM fallback;
     // doubao/yuanbao/gemini are DOM-scrape only and cannot see branches or tool calls.
     const apiCapable = ['chatgpt', 'claude', 'grok', 'deepseek', 'kimi'].includes(adapter.id);
     const report = buildPreservationReport(conv, { branchCapable: apiCapable, toolCallsCapable: apiCapable });
-    return { ok: true, manifest: conv.manifest, branchCount: conv.branches.length, platform: adapter.id, rawIncluded: conv.raw !== undefined, archiveBytes: createZip(buildArchiveEntries(conv)).length, report: { fields: report.fields, totals: report.totals, messages: report.messages } };
+    return { ok: true, manifest: conv.manifest, branchCount: conv.branches.length, platform: adapter.id, rawIncluded: conv.raw !== undefined, archiveBytes: createZip(buildArchiveEntries(conv)).length, warnings: lastCaptureWarnings.length ? lastCaptureWarnings : undefined, report: { fields: report.fields, totals: report.totals, messages: report.messages } };
   } catch (e) {
     return { ok: false, error: String(e) };
   }
@@ -78,7 +130,7 @@ async function takeAway() {
  */
 async function exportArchive(includeRaw: boolean) {
   const { ferryConversation } = await browser.storage.local.get('ferryConversation');
-  if (!ferryConversation) return { ok: false, error: 'no captured conversation - run Take this chat first' };
+  if (!ferryConversation) return { ok: false, error: S.noStoredContent[await getLang()] };
   try {
     const conv = ferryConversation as Conversation;
     const effective = includeRaw ? conv : { ...conv, raw: undefined };
@@ -101,10 +153,10 @@ async function continueHere() {
   const adapter = adapters.find((a) => a.matches(url));
   if (!adapter) return { ok: false, error: 'unsupported site' };
   const { ferryConversation } = await browser.storage.local.get('ferryConversation');
-  if (!ferryConversation) return { ok: false, error: 'no captured conversation - run Take this chat first' };
+  if (!ferryConversation) return { ok: false, error: S.noStoredContent[await getLang()] };
   const conv = ferryConversation as Conversation;
   if (!conv.messages || conv.messages.length === 0) {
-    return { ok: false, error: '已存的存档里没有消息(0 条),不能继续。请重新"带走这段对话"。 / The stored archive has 0 messages, so Continue is blocked. Take the chat again.' };
+    return { ok: false, error: S.storedEmpty[await getLang()] };
   }
   const listInputs = () =>
     Array.from(document.querySelectorAll<HTMLInputElement>('input[type="file"]')).map(
@@ -119,8 +171,9 @@ async function continueHere() {
     // Some targets reject .zip uploads: fall back to a single Markdown or
     // plain-text transcript, or paste the transcript when nothing uploads.
     const plan = chooseUploadPlan(listInputs());
+    const lang = await getLang();
     if (plan.format === 'paste') {
-      const text = `${buildHandoffPrompt(conv, 'inline')}\n\n${buildTranscript(conv)}`;
+      const text = `${buildHandoffPrompt(conv, 'inline', undefined, lang)}\n\n${buildTranscript(conv)}`;
       let placed = false;
       try {
         placed = await pasteIntoComposer(text, location.hostname);
@@ -160,7 +213,8 @@ async function continueHere() {
           } catch { return false; }
         },
       },
-      plan.format
+      plan.format,
+      lang
     );
   } catch (e) {
     return { ok: false, error: String(e) };

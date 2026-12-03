@@ -2,7 +2,7 @@ import { defineConfig } from 'wxt';
 
 export default defineConfig({
   manifest: {
-    name: 'Ferry - Take this chat to another AI',
+    name: 'Ferry 渡 · Take this chat to another AI',
     icons: {
       16: 'icon/16.png',
       32: 'icon/32.png',

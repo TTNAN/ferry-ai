@@ -9,7 +9,8 @@
 
 import type { Conversation, Message } from './index.js';
 
-export type FieldStatus = 'preserved' | 'converted' | 'lost' | 'raw-retained';
+/** 'not-provided': the source never exposed this field, so nothing was dropped by Ferry. 'lost': Ferry could not carry something the source had. */
+export type FieldStatus = 'preserved' | 'converted' | 'lost' | 'raw-retained' | 'not-provided';
 
 export interface FieldReport {
   field: string;
@@ -25,7 +26,7 @@ export interface MessageReport {
 export interface PreservationReport {
   fields: FieldReport[];
   messages: MessageReport[];
-  totals: { preserved: number; converted: number; lost: number; rawRetained: number };
+  totals: { preserved: number; converted: number; lost: number; rawRetained: number; notProvided: number };
 }
 
 export interface PreservationOptions {
@@ -48,7 +49,7 @@ function messageFields(m: Message): FieldReport[] {
   }
   fields.push(m.createdAt !== null
     ? { field: 'timestamp', status: 'preserved' }
-    : { field: 'timestamp', status: 'lost', detail: 'source did not expose a timestamp' });
+    : { field: 'timestamp', status: 'not-provided', detail: 'source did not provide a timestamp' });
   for (const a of m.attachments) {
     fields.push(a.archivePath
       ? { field: `attachment:${a.filename}`, status: 'preserved' }
@@ -64,7 +65,7 @@ export function buildPreservationReport(conv: Conversation, opts: PreservationOp
   const fields: FieldReport[] = [];
   fields.push(conv.manifest.title !== null
     ? { field: 'title', status: 'preserved' }
-    : { field: 'title', status: 'lost', detail: 'source did not expose a title' });
+    : { field: 'title', status: 'not-provided', detail: 'source did not provide a title' });
 
   if (conv.branches.length > 0) {
     fields.push({ field: 'branches', status: 'preserved', detail: `${conv.branches.length} branch(es) archived` });
@@ -94,9 +95,9 @@ export function buildPreservationReport(conv: Conversation, opts: PreservationOp
     }
   }
 
-  const totals = { preserved: 0, converted: 0, lost: 0, rawRetained: 0 };
+  const totals = { preserved: 0, converted: 0, lost: 0, rawRetained: 0, notProvided: 0 };
   for (const f of [...fields, ...messages.flatMap((r) => r.fields)]) {
-    totals[f.status === 'raw-retained' ? 'rawRetained' : f.status]++;
+    totals[f.status === 'raw-retained' ? 'rawRetained' : f.status === 'not-provided' ? 'notProvided' : f.status]++;
   }
   return { fields, messages, totals };
 }
@@ -104,5 +105,7 @@ export function buildPreservationReport(conv: Conversation, opts: PreservationOp
 /** One-line bilingual summary for the popup badge. */
 export function summarizeReport(r: PreservationReport): string {
   const base = `保留 ${r.totals.preserved} 项 / 转换 ${r.totals.converted} 项 / 丢失 ${r.totals.lost} 项`;
-  return r.totals.rawRetained > 0 ? `${base}(另有 ${r.totals.rawRetained} 项留存于 raw 层)` : base;
+  const np = r.totals.notProvided > 0 ? ` / 来源未提供 ${r.totals.notProvided} 项(非 Ferry 丢失)` : '';
+  const withNp = base + np;
+  return r.totals.rawRetained > 0 ? `${withNp}(另有 ${r.totals.rawRetained} 项留存于 raw 层)` : withNp;
 }

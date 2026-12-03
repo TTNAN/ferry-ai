@@ -79,3 +79,17 @@ test('injectArchive default stays the zip path', async () => {
   assert.equal(report.formatUsed, 'zip');
   assert.equal(uploaded[0], 'c1.aictx.zip');
 });
+
+test('buildHandoffPrompt lang: en keeps one short Chinese line, zh keeps one short English line', async () => {
+  const { buildConversation } = await import('../dist/index.js');
+  const conv = await buildConversation({ sourcePlatform: 'kimi', conversationId: 'c9', messages: [{ role: 'user', content: 'q' }] });
+  const en = buildHandoffPrompt(conv, 'inline', undefined, 'en');
+  assert.match(en, /^Below is a complete transcript/);
+  assert.match(en, /请把以上内容当作我带来的参考对话记录/);
+  const zh = buildHandoffPrompt(conv, 'inline', undefined, 'zh');
+  assert.match(zh, /^下面是我和 kimi 的一段完整对话记录。/);
+  assert.match(zh, /Treat the above as a reference record/);
+  const bi = buildHandoffPrompt(conv, 'inline');
+  assert.match(bi, /Please read the archive/);
+  assert.match(bi, /请阅读存档/);
+});

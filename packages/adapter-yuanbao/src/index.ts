@@ -33,7 +33,7 @@ export async function extract(ctx: ExtractContext): Promise<Conversation> {
   const conv = await buildConversation({
     sourcePlatform: id,
     conversationId: conversationIdFromUrl(ctx.url) ?? 'unknown',
-    messages: ctx.domScrape(domSelectors),
+    messages: await ctx.domScrape(domSelectors),
   });
   conv.manifest.exportedAt = new Date().toISOString();
   return conv;

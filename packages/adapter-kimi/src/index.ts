@@ -46,14 +46,15 @@ export async function extract(ctx: ExtractContext): Promise<Conversation> {
         const conv = await mapKimiConversation(rawPayload, convId);
         conv.raw = rawPayload; // keep the platform's original payload; mapping may not know every field
         conv.manifest.exportedAt = new Date().toISOString();
-        return conv;
+        // A 200 with no messages means the guessed shape was wrong: fall through to the page scrape.
+        if (conv.messages.length > 0) return conv;
       }
     } catch { /* fall through */ }
   }
   if (ctx.domScrape) {
-    const conv = await buildConversation({ sourcePlatform: id, conversationId: convId, messages: ctx.domScrape(domSelectors) });
+    const conv = await buildConversation({ sourcePlatform: id, conversationId: convId, messages: await ctx.domScrape(domSelectors) });
     conv.manifest.exportedAt = new Date().toISOString();
-    return conv;
+    if (conv.messages.length > 0) return conv;
   }
-  throw new Error('adapter-kimi: API failed and no DOM scrape hook available');
+  throw new Error('adapter-kimi: no messages could be read (API returned none and the page scrape found none). Scroll the chat once and retry.');
 }
