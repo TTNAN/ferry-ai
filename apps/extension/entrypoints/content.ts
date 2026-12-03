@@ -67,6 +67,31 @@ function findScroller(el: Element | null): HTMLElement {
   return (document.scrollingElement as HTMLElement) ?? document.documentElement;
 }
 
+/** Image/video elements inside a message row that look like content (not avatars/icons), as attachment references. */
+function mediaAttachments(el: Element): { id: string; filename: string; mimeType: string; byteSize: null }[] {
+  const out: { id: string; filename: string; mimeType: string; byteSize: null }[] = [];
+  const push = (src: string, alt: string, i: number, kind: 'image' | 'video') => {
+    const base = src.split('?')[0].split('/').pop() ?? '';
+    const filename = alt ? `${alt}.${kind === 'image' ? 'png' : 'mp4'}` : /\.(png|jpe?g|webp|gif|mp4|webm|mov)$/i.test(base) ? base : `${kind}-${i + 1}.${kind === 'image' ? 'png' : 'mp4'}`;
+    out.push({ id: src, filename, mimeType: `${kind}/*`, byteSize: null });
+  };
+  Array.from(el.querySelectorAll('img')).forEach((img, i) => {
+    const src = img.currentSrc || img.src || '';
+    if (!src || src.startsWith('data:')) return;
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    if (w > 0 && h > 0 && w < 48 && h < 48) return; // avatars/icons
+    if (/avatar|emoji|icon/i.test(src) || /avatar|emoji|icon/i.test(img.className)) return;
+    push(src, (img.getAttribute('alt') ?? '').trim(), i, 'image');
+  });
+  Array.from(el.querySelectorAll('video')).forEach((v, i) => {
+    const src = v.currentSrc || v.src || v.querySelector('source')?.src || '';
+    if (!src || src.startsWith('data:') || src.startsWith('blob:')) return;
+    push(src, '', i, 'video');
+  });
+  return out;
+}
+
 /**
  * Chat lists lazy-load older turns when scrolled to the top, and virtualized
  * lists unmount turns that leave the viewport, so a plain querySelectorAll
@@ -79,8 +104,9 @@ async function domScrape(selectors: DomSelectors): Promise<SimpleMessageInput[]>
       .map((el) => ({
         role: (el.matches(selectors.user) ? 'user' : 'assistant') as 'user' | 'assistant',
         content: (el.textContent ?? '').trim(),
+        attachments: mediaAttachments(el),
       }))
-      .filter((m) => m.content.length > 0);
+      .filter((m) => m.content.length > 0 || m.attachments.length > 0);
   const scroller = findScroller(document.querySelector(`${selectors.user}, ${selectors.assistant}`));
   const home = scroller.scrollTop;
   try {

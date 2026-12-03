@@ -42,11 +42,17 @@ export const S = {
     zh: (t: any) =>
       `逐项回执:保留 ${t.preserved} / 转换 ${t.converted} / Ferry 丢失 ${t.lost}` +
       (t.notProvided ? ` / 来源未提供 ${t.notProvided}` : '') +
+      (t.unobservable ? ` / 适配器看不到 ${t.unobservable}` : '') +
       (t.rawRetained ? ` / raw 层留存 ${t.rawRetained}` : ''),
     en: (t: any) =>
       `Per-field receipt: preserved ${t.preserved} / converted ${t.converted} / lost by Ferry ${t.lost}` +
       (t.notProvided ? ` / not provided by source ${t.notProvided}` : '') +
+      (t.unobservable ? ` / not observable by this adapter ${t.unobservable}` : '') +
       (t.rawRetained ? ` / retained in raw ${t.rawRetained}` : ''),
+  },
+  unobservableHeader: {
+    zh: '适配器看不到(不确定来源有没有,不是 Ferry 丢的):',
+    en: 'Not observable by this adapter (the source may have them; not lost by Ferry):',
   },
   rawRetainedHeader: {
     zh: '可读层未收录(raw 层留存):',
