@@ -1,10 +1,15 @@
 import { browser } from 'wxt/browser';
 import { buildHandoffPrompt, buildTranscript, buildArchiveEntries, createZip, type Conversation } from '@ferry/core';
 import { S, langFrom, type Lang } from '../../lib/strings';
-import { shellHtml, receiptLines, fmtSize } from '../../lib/popup-view';
+import { shellHtml, receiptLines, fmtSize, renderOutHtml } from '../../lib/popup-view';
 
 const app = document.getElementById('app')!;
 let lang: Lang = 'en';
+
+/** Render text into the receipt panel: escaped, with digits in teal Inter spans. */
+function setOut(out: HTMLElement, text: string) {
+  out.innerHTML = renderOutHtml(text);
+}
 
 async function send(msg: string | Record<string, unknown>): Promise<any> {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
@@ -35,7 +40,7 @@ function downloadZip(conv: Conversation, includeRaw: boolean): { filename: strin
 
 /** Fallback panel for sites with no Ferry adapter: copy or download, never silence. */
 function showUnsupportedContinue(out: HTMLElement) {
-  out.textContent = `${S.unsupportedContinue[lang]} ${S.supportedNames[lang]}.`;
+  setOut(out, `${S.unsupportedContinue[lang]} ${S.supportedNames[lang]}.`);
   const bar = document.createElement('div');
   bar.className = 'ferry-exports';
   const copy = document.createElement('button');
@@ -44,7 +49,7 @@ function showUnsupportedContinue(out: HTMLElement) {
   copy.onclick = async () => {
     const conv = await loadStored();
     if (!conv) {
-      out.textContent = S.noStored[lang];
+      setOut(out, S.noStored[lang]);
       return;
     }
     const text = `${buildHandoffPrompt(conv, 'inline', undefined, lang)}\n\n${buildTranscript(conv)}`;
@@ -58,7 +63,7 @@ function showUnsupportedContinue(out: HTMLElement) {
       document.execCommand('copy');
       ta.remove();
     }
-    out.textContent = S.copied[lang];
+    setOut(out, S.copied[lang]);
   };
   const dl = document.createElement('button');
   dl.className = 'btn-secondary';
@@ -66,11 +71,11 @@ function showUnsupportedContinue(out: HTMLElement) {
   dl.onclick = async () => {
     const conv = await loadStored();
     if (!conv) {
-      out.textContent = S.noStored[lang];
+      setOut(out, S.noStored[lang]);
       return;
     }
     const { filename } = downloadZip(conv, true);
-    out.textContent = S.downloaded[lang](filename);
+    setOut(out, S.downloaded[lang](filename));
   };
   bar.append(copy, dl);
   out.after(bar);
@@ -88,14 +93,14 @@ function bind() {
     const r = await send('ferry:take-away');
     const out = document.getElementById('out')!;
     if (r?.unsupported) {
-      out.textContent = `${S.unsupportedTake[lang]} ${S.supportedNames[lang]}.`;
+      setOut(out, `${S.unsupportedTake[lang]} ${S.supportedNames[lang]}.`);
       return;
     }
     if (!r?.ok) {
-      out.textContent = `${S.failedPrefix[lang]}${r?.error ?? S.openChatFirst[lang]}`;
+      setOut(out, `${S.failedPrefix[lang]}${r?.error ?? S.openChatFirst[lang]}`);
       return;
     }
-    out.textContent = receiptLines(r, lang).join('\n');
+    setOut(out, receiptLines(r, lang).join('\n'));
   };
 
   document.getElementById('cont')!.onclick = async () => {
@@ -106,12 +111,12 @@ function bind() {
       return;
     }
     if (!r?.ok) {
-      out.textContent = `${S.failedPrefix[lang]}${r?.error ?? S.unknownError[lang]}`;
+      setOut(out, `${S.failedPrefix[lang]}${r?.error ?? S.unknownError[lang]}`);
       return;
     }
-    if (r.formatUsed === 'paste') out.textContent = S.pasteDone[lang];
-    else if (r.formatUsed === 'transcript-md' || r.formatUsed === 'transcript-txt') out.textContent = S.transcriptDone[lang];
-    else out.textContent = S.archiveReady[lang];
+    if (r.formatUsed === 'paste') setOut(out, S.pasteDone[lang]);
+    else if (r.formatUsed === 'transcript-md' || r.formatUsed === 'transcript-txt') setOut(out, S.transcriptDone[lang]);
+    else setOut(out, S.archiveReady[lang]);
   };
 
   const exportZip = async (includeRaw: boolean) => {
@@ -119,11 +124,11 @@ function bind() {
     // Built in the popup from local storage: works on any tab, supported or not.
     const conv = await loadStored();
     if (!conv) {
-      out.textContent = S.noStored[lang];
+      setOut(out, S.noStored[lang]);
       return;
     }
     const { filename, bytes } = downloadZip(conv, includeRaw);
-    out.textContent = S.downloaded[lang](`${filename} (${fmtSize(bytes)})${includeRaw ? '' : lang === 'zh' ? ',不含 raw 层' : ', without raw'}`);
+    setOut(out, S.downloaded[lang](`${filename} (${fmtSize(bytes)})${includeRaw ? '' : lang === 'zh' ? ',不含 raw 层' : ', without raw'}`));
   };
   document.getElementById('exp')!.onclick = () => exportZip(true);
   document.getElementById('expnr')!.onclick = () => exportZip(false);

@@ -55,11 +55,13 @@ export function shellHtml(lang: Lang): string {
     .ferry-exports button { flex: 1; font-size: 12px; padding: 7px 10px; }
     .ferry-out {
       margin: 10px 0 0; padding: 10px 12px; max-height: 220px; overflow: auto;
-      background: #fff; border: 1px solid #e4ded0; border-radius: 10px;
+      background: #faf7f0; border: 1px solid #e4ded0; border-radius: 10px;
       white-space: pre-wrap; word-break: break-word;
-      font: 12px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font: 12px/1.6 'Inter', -apple-system, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+      font-feature-settings: 'lnum' 1, 'tnum' 1;
       color: #374151;
     }
+    .ferry-out .num { color: #0f766e; font-weight: 600; }
     .ferry-out:empty { display: none; }
   </style>
   <div class="ferry">
@@ -81,6 +83,12 @@ export function shellHtml(lang: Lang): string {
 
 export function fmtSize(bytes: number): string {
   return bytes > 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.ceil(bytes / 1000)} KB`;
+}
+
+/** Escape text for HTML and wrap digit runs in teal number spans (receipt typography). */
+export function renderOutHtml(text: string): string {
+  const esc = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return esc.replace(/(\d[\d,./%]*)/g, '<span class="num">$1</span>');
 }
 
 /** The take-away receipt, single language. */
