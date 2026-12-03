@@ -4,3 +4,4 @@ dist/
 .wxt/
 *.log
 tools/harness/ferry-harness.js
+apps/extension/lib/.test-*.mjs
