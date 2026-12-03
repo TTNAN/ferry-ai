@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import { buildHandoffPrompt, buildTranscript, buildArchiveEntries, createZip, type Conversation } from '@ferry/core';
 
 const app = document.getElementById('app')!;
 app.innerHTML = `
@@ -55,15 +56,89 @@ app.innerHTML = `
     <pre id="out" class="ferry-out"></pre>
   </div>`;
 
+const SUPPORTED = 'ChatGPT、Claude、Grok、DeepSeek、Kimi、豆包、元宝、Gemini';
+
 async function send(msg: string | Record<string, unknown>): Promise<any> {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id) return { ok: false, error: 'no active tab' };
-  return browser.tabs.sendMessage(tab.id, typeof msg === 'string' ? { type: msg } : msg);
+  try {
+    return await browser.tabs.sendMessage(tab.id, typeof msg === 'string' ? { type: msg } : msg);
+  } catch {
+    // The content script only runs on supported sites, so an unanswered
+    // message means this tab is unsupported - never fail silently.
+    return { ok: false, unsupported: true };
+  }
+}
+
+async function loadStored(): Promise<Conversation | undefined> {
+  const { ferryConversation } = await browser.storage.local.get('ferryConversation');
+  return ferryConversation as Conversation | undefined;
+}
+
+function downloadZip(conv: Conversation, includeRaw: boolean): { filename: string; bytes: number } {
+  const effective = includeRaw ? conv : { ...conv, raw: undefined };
+  const zip = createZip(buildArchiveEntries(effective));
+  const filename = `${conv.manifest.conversationId}.aictx${includeRaw ? '' : '.no-raw'}.zip`;
+  const url = URL.createObjectURL(new Blob([zip.buffer as ArrayBuffer], { type: 'application/zip' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return { filename, bytes: zip.length };
+}
+
+/** Fallback panel for sites with no Ferry adapter: copy or download, never silence. */
+function showUnsupportedContinue(out: HTMLElement) {
+  out.textContent = `这个站点不在支持列表里,没法直接放进输入框。你可以改用下面两种方式带过去 / This site is not supported yet (${SUPPORTED}). Use one of these instead:`;
+  const bar = document.createElement('div');
+  bar.className = 'ferry-exports';
+  const copy = document.createElement('button');
+  copy.className = 'btn-secondary';
+  copy.textContent = '复制全文+引导语 / Copy transcript + prompt';
+  copy.onclick = async () => {
+    const conv = await loadStored();
+    if (!conv) {
+      out.textContent = '还没有带走任何对话,请先在支持的站点点"带走这段对话"。 / No captured conversation - take a chat on a supported site first.';
+      return;
+    }
+    const text = `${buildHandoffPrompt(conv, 'inline')}\n\n${buildTranscript(conv)}`;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    out.textContent = '已复制引导语和全文(可读层,不含 raw)。到目标站点粘贴,检查后自己点发送。 / Copied the prompt and full transcript (readable layer only, no raw). Paste it on the target site, review, and send yourself.';
+  };
+  const dl = document.createElement('button');
+  dl.className = 'btn-secondary';
+  dl.textContent = '下载存档 / Download archive';
+  dl.onclick = async () => {
+    const conv = await loadStored();
+    if (!conv) {
+      out.textContent = '还没有带走任何对话,请先在支持的站点点"带走这段对话"。 / No captured conversation - take a chat on a supported site first.';
+      return;
+    }
+    const { filename } = downloadZip(conv, true);
+    out.textContent = `已下载 ${filename},手动上传到目标站点即可。 / Downloaded ${filename} - upload it to the target site manually.`;
+  };
+  bar.append(copy, dl);
+  out.after(bar);
+  bar.scrollIntoView({ block: 'nearest' });
 }
 
 document.getElementById('take')!.onclick = async () => {
   const r = await send('ferry:take-away');
   const out = document.getElementById('out')!;
+  if (r?.unsupported) {
+    out.textContent = `这个站点不支持带走。目前支持:${SUPPORTED}。 / Take-away is not supported on this site. Supported: ChatGPT, Claude, Grok, DeepSeek, Kimi, Doubao, Yuanbao, Gemini.`;
+    return;
+  }
   if (!r?.ok) {
     out.textContent = `失败:${r?.error ?? '请先打开一个支持的对话页 / open a supported chat page first'}`;
     return;
@@ -97,6 +172,10 @@ document.getElementById('take')!.onclick = async () => {
 document.getElementById('cont')!.onclick = async () => {
   const r = await send('ferry:continue');
   const out = document.getElementById('out')!;
+  if (r?.unsupported) {
+    showUnsupportedContinue(out);
+    return;
+  }
   if (!r?.ok) {
     out.textContent = `失败:${r?.error ?? '未知错误'}`;
     return;
@@ -110,11 +189,16 @@ document.getElementById('cont')!.onclick = async () => {
 };
 
 async function exportZip(includeRaw: boolean) {
-  const r = await send({ type: 'ferry:export', includeRaw });
   const out = document.getElementById('out')!;
-  out.textContent = r?.ok
-    ? `已导出 ${r.filename}(${r.bytes > 1_000_000 ? (r.bytes / 1_000_000).toFixed(1) + ' MB' : Math.ceil(r.bytes / 1000) + ' KB'})${includeRaw ? '' : ',不含 raw 层'}`
-    : `失败:${r?.error ?? '请先带走一段对话 / take a chat first'}`;
+  // Built in the popup from local storage: works on any tab, supported or not.
+  const conv = await loadStored();
+  if (!conv) {
+    out.textContent = '失败:请先带走一段对话 / take a chat first';
+    return;
+  }
+  const { filename, bytes } = downloadZip(conv, includeRaw);
+  const size = bytes > 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.ceil(bytes / 1000)} KB`;
+  out.textContent = `已导出 ${filename}(${size})${includeRaw ? '' : ',不含 raw 层'}`;
 }
 document.getElementById('exp')!.onclick = () => exportZip(true);
 document.getElementById('expnr')!.onclick = () => exportZip(false);
