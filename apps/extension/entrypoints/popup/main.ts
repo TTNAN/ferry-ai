@@ -39,7 +39,7 @@ app.innerHTML = `
   </style>
   <div class="ferry">
     <div class="ferry-head">
-      <h1>Ferry <span class="zh">渡口</span></h1>
+      <h1>Ferry <span class="zh">渡</span></h1>
     </div>
     <p class="ferry-sub">把这段对话带去另一个 AI。</p>
     <button id="take" class="btn-primary">带走这段对话 / Take this chat</button>
