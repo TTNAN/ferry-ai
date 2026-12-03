@@ -2,14 +2,57 @@ import { browser } from 'wxt/browser';
 
 const app = document.getElementById('app')!;
 app.innerHTML = `
-  <div style="font:14px system-ui;padding:12px;min-width:220px">
-    <strong>Ferry 摆渡口</strong>
-    <p style="margin:8px 0">把这段对话带去另一个 AI。</p>
-    <button id="take" style="display:block;width:100%;margin:4px 0">带走这段对话 / Take this chat</button>
-    <button id="cont" style="display:block;width:100%;margin:4px 0">在这里继续 / Continue here</button>
-    <button id="exp" style="display:block;width:100%;margin:4px 0">导出存档 / Export archive</button>
-    <button id="expnr" style="display:block;width:100%;margin:4px 0">导出(不含 raw 层)/ Export without raw</button>
-    <pre id="out" style="white-space:pre-wrap;font-size:12px"></pre>
+  <style>
+    .ferry {
+      font: 14px/1.5 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      width: 300px;
+      padding: 16px;
+      background: #f7f4ee;
+      color: #1c2230;
+    }
+    .ferry-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+    .ferry-head h1 { font-size: 16px; margin: 0; font-weight: 700; letter-spacing: 0.02em; }
+    .ferry-head .zh { color: #3d4f9f; }
+    .ferry-sub { margin: 0 0 14px; font-size: 12px; color: #6b7280; }
+    .ferry button {
+      display: block; width: 100%; margin: 0 0 8px; padding: 9px 12px;
+      border-radius: 10px; border: 1px solid transparent; cursor: pointer;
+      font: inherit; font-size: 13px; text-align: left;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .ferry button:focus-visible { outline: 2px solid #3d4f9f; outline-offset: 2px; }
+    .btn-primary { background: #3d4f9f; color: #fff; font-weight: 600; }
+    .btn-primary:hover { background: #33438a; }
+    .btn-secondary { background: #fff; border-color: #d8d2c4; color: #1c2230; }
+    .btn-secondary:hover { border-color: #3d4f9f; color: #3d4f9f; }
+    .ferry-exports { display: flex; gap: 8px; }
+    .ferry-exports button { flex: 1; font-size: 12px; padding: 7px 10px; }
+    .ferry-out {
+      margin: 10px 0 0; padding: 10px 12px; max-height: 220px; overflow: auto;
+      background: #fff; border: 1px solid #e4ded0; border-radius: 10px;
+      white-space: pre-wrap; word-break: break-word;
+      font: 12px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      color: #374151;
+    }
+    .ferry-out:empty { display: none; }
+  </style>
+  <div class="ferry">
+    <div class="ferry-head">
+      <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+        <rect x="1" y="1" width="26" height="26" rx="7" fill="#3d4f9f"/>
+        <path d="M7 17.5 L14 10.5 L21 17.5" stroke="#f7f4ee" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M6 20.5 Q9 22.5 12 20.5 Q15 18.5 18 20.5 Q20 21.8 22 20.5" stroke="#c9a05a" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+      </svg>
+      <h1>Ferry <span class="zh">摆渡口</span></h1>
+    </div>
+    <p class="ferry-sub">把这段对话带去另一个 AI。</p>
+    <button id="take" class="btn-primary">带走这段对话 / Take this chat</button>
+    <button id="cont" class="btn-secondary">在这里继续 / Continue here</button>
+    <div class="ferry-exports">
+      <button id="exp" class="btn-secondary">导出存档 / Export archive</button>
+      <button id="expnr" class="btn-secondary">导出(不含 raw 层)/ Export without raw</button>
+    </div>
+    <pre id="out" class="ferry-out"></pre>
   </div>`;
 
 async function send(msg: string | Record<string, unknown>): Promise<any> {
