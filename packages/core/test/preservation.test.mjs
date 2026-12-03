@@ -32,9 +32,11 @@ test('DOM-scrape conversation: timestamps not provided, branches flagged when ad
   const lostFields = allF.filter((f) => f.status === 'lost');
   assert.ok(allF.some((f) => f.field === 'timestamp' && f.status === 'not-provided'), 'missing timestamps are not-provided, not lost');
   assert.equal(lostFields.some((f) => f.field === 'timestamp'), false);
-  assert.ok(lostFields.some((f) => f.field === 'branches'));
-  assert.ok(lostFields.some((f) => f.field === 'toolCalls'));
+  assert.ok(allF.some((f) => f.field === 'branches' && f.status === 'unobservable'), 'branches unobservable, not lost');
+  assert.ok(allF.some((f) => f.field === 'toolCalls' && f.status === 'unobservable'), 'tool calls unobservable, not lost');
+  assert.equal(r.totals.unobservable, 2);
   assert.equal(lostFields.some((f) => f.field === 'content'), false);
+  assert.match(summarizeReport(r), /适配器看不到 2 项/);
 });
 
 test('missing attachment bytes are reported lost, never dropped', async () => {

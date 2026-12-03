@@ -105,6 +105,8 @@ export function receiptLines(r: any, lang: Lang): string[] {
       );
     if (lost.length) lines.push(S.lostHeader[lang], ...lost);
     else if (!rawRetained.length) lines.push(S.nothingLost[lang]);
+    const unobservable = all.filter((f) => f.status === 'unobservable').map(fmt);
+    if (unobservable.length) lines.push(S.unobservableHeader[lang], ...unobservable);
     if (r.rawIncluded) lines.push(S.rawIncluded[lang]);
   }
   if (r.warnings?.length)
