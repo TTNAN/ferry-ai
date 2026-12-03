@@ -15,8 +15,10 @@
  * - message.metadata.attachments carries uploaded-file descriptors.
  * - metadata.is_visually_hidden_from_conversation marks injected context.
  * - content_type 'reasoning_recap' (the "thought for N seconds" recap) is not
- *   a conversation turn: it maps to a reasoning-role message with the recap
- *   text, never to an empty assistant ghost. Other non-text types keep a
+ *   a conversation turn: it is left out of the readable layer (receiving AIs
+ *   read empty or recap-only turns as broken messages), disclosed on the
+ *   receipt as an omission, and kept verbatim in raw. The parent chain is
+ *   spliced so kept messages still link up. Other non-text types keep a
  *   disclosed placeholder; the original always stays in raw.
  * - the apps serialize render markup into message text (`<text ...>` spans,
  *   `<Cite refs/>` search-citation markers). The readable layer cleans these
@@ -146,17 +148,9 @@ async function mapNode(node: RawNode): Promise<Message | null> {
   if (content.length === 0 && typeof raw.content.content === 'string') {
     content = raw.content.content;
   }
-  let role: Message['role'] = raw.metadata?.is_visually_hidden_from_conversation ? 'system' : roleOf(raw);
+  const role: Message['role'] = raw.metadata?.is_visually_hidden_from_conversation ? 'system' : roleOf(raw);
   const notes: string[] = [];
-  if (contentType === 'reasoning_recap') {
-    // The "thought for N seconds" recap is not a conversation turn. Keep it
-    // as a reasoning-role message with its real text so the archive never
-    // gains an empty assistant ghost; the receipt reports it as converted.
-    role = 'reasoning';
-    notes.push(
-      '思考摘要(reasoning_recap)已转为 reasoning 角色消息 / reasoning recap converted to a reasoning message; original kept in raw layer',
-    );
-  } else if (contentType !== 'text' && contentType !== 'multimodal_text') {
+  if (contentType !== 'text' && contentType !== 'multimodal_text') {
     if (content.length === 0) {
       content = `[Ferry: 未转换的内容类型 ${contentType} / content type not converted; original kept in raw layer]`;
     }
@@ -188,25 +182,51 @@ async function mapNode(node: RawNode): Promise<Message | null> {
   };
 }
 
+/** True for nodes that are not conversation turns (thinking recaps). */
+function isOmittedNode(node: RawNode): boolean {
+  return node.message?.content?.content_type === 'reasoning_recap';
+}
+
+/**
+ * Map a chain of raw nodes to messages, skipping omitted (recap) nodes and
+ * splicing parentId links so kept messages still form a connected chain.
+ */
+async function mapChain(chain: RawNode[], skippedParents: Map<string, string | null>): Promise<Message[]> {
+  const out: Message[] = [];
+  let lastKeptId: string | null = null;
+  for (const n of chain) {
+    if (isOmittedNode(n)) {
+      skippedParents.set(n.id, n.parent);
+      continue;
+    }
+    const m = await mapNode(n);
+    if (!m) continue;
+    if (m.parentId && skippedParents.has(m.parentId)) {
+      // Walk up through skipped nodes to the nearest kept ancestor.
+      let p: string | null = m.parentId;
+      while (p && skippedParents.has(p)) p = skippedParents.get(p) ?? null;
+      m.parentId = p ?? lastKeptId;
+    }
+    out.push(m);
+    lastKeptId = m.id;
+  }
+  return out;
+}
+
 /** Walk from `current_node` up to the root; returns messages oldest-first. */
-async function mainLine(mapping: Record<string, RawNode>, currentNode: string): Promise<Message[]> {
+async function mainLine(mapping: Record<string, RawNode>, currentNode: string, skippedParents: Map<string, string | null>): Promise<Message[]> {
   const chain: RawNode[] = [];
   let cur: string | null = currentNode;
   while (cur && mapping[cur]) {
     chain.unshift(mapping[cur]);
     cur = mapping[cur].parent;
   }
-  const out: Message[] = [];
-  for (const n of chain) {
-    const m = await mapNode(n);
-    if (m) out.push(m);
-  }
-  return out;
+  return mapChain(chain, skippedParents);
 }
 
 /** Every leaf that is not on the main line defines one branch, cut at its fork. */
-async function branches(mapping: Record<string, RawNode>, mainIds: Set<string>): Promise<Branch[]> {
-  const leaves = Object.values(mapping).filter((n) => n.message && (n.children ?? []).length === 0);
+async function branches(mapping: Record<string, RawNode>, mainIds: Set<string>, skippedParents: Map<string, string | null>): Promise<Branch[]> {
+  const leaves = Object.values(mapping).filter((n) => n.message && !isOmittedNode(n) && (n.children ?? []).every((c) => isOmittedNode(mapping[c]) || !mapping[c]?.message));
   const out: Branch[] = [];
   for (const leaf of leaves) {
     if (mainIds.has(leaf.id)) continue;
@@ -221,23 +241,26 @@ async function branches(mapping: Record<string, RawNode>, mainIds: Set<string>):
       chain.unshift(cur);
       cur = cur.parent ? mapping[cur.parent] : undefined;
     }
-    const msgs: Message[] = [];
-    for (const n of chain) {
-      const m = await mapNode(n);
-      if (m) msgs.push(m);
-    }
+    const msgs = await mapChain(chain, skippedParents);
     if (msgs.length && forkAt) out.push({ forkAtMessageId: forkAt, messages: msgs, kind: 'other' });
   }
   return out;
+}
+
+/** Count omitted (non-turn) nodes for the receipt, main line and branches. */
+function countOmitted(mapping: Record<string, RawNode>): number {
+  return Object.values(mapping).filter((n) => isOmittedNode(n)).length;
 }
 
 /** Map a raw backend-api / export conversation JSON to .aictx. */
 export async function mapChatGptConversation(raw: RawConversation): Promise<Conversation> {
   const currentNode = raw.current_node ?? Object.keys(raw.mapping).find((k) => (raw.mapping[k].children ?? []).length === 0);
   if (!currentNode) throw new Error('adapter-chatgpt: no current_node in conversation');
-  const messages = await mainLine(raw.mapping, currentNode);
+  const skippedParents = new Map<string, string | null>();
+  const messages = await mainLine(raw.mapping, currentNode, skippedParents);
   const mainIds = new Set(messages.map((m) => m.id));
-  const brs = await branches(raw.mapping, mainIds);
+  const brs = await branches(raw.mapping, mainIds, skippedParents);
+  const omittedCount = countOmitted(raw.mapping);
   const attachments = messages.flatMap((m) => m.attachments);
   const manifest: Manifest = {
     format: 'aictx',
@@ -250,7 +273,23 @@ export async function mapChatGptConversation(raw: RawConversation): Promise<Conv
     missingAttachmentCount: attachments.filter((a) => !a.archivePath).length,
     exportedAt: new Date(0).toISOString(), // caller overrides; deterministic for tests
   };
-  return { manifest, messages, branches: brs };
+  return {
+    manifest,
+    messages,
+    branches: brs,
+    ...(omittedCount > 0
+      ? {
+          omissions: [
+            {
+              kind: 'reasoning_recap',
+              count: omittedCount,
+              detail:
+                '思考摘要(“想了 N 秒”类节点)不是对话轮次,未收录进可读层;原文在 raw 层保留 / thinking recaps are not conversation turns: excluded from the readable layer, kept verbatim in raw',
+            },
+          ],
+        }
+      : {}),
+  };
 }
 
 /**

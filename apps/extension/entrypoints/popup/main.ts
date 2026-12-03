@@ -39,12 +39,7 @@ app.innerHTML = `
   </style>
   <div class="ferry">
     <div class="ferry-head">
-      <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-        <rect x="1" y="1" width="26" height="26" rx="7" fill="#3d4f9f"/>
-        <path d="M7 17.5 L14 10.5 L21 17.5" stroke="#f7f4ee" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M6 20.5 Q9 22.5 12 20.5 Q15 18.5 18 20.5 Q20 21.8 22 20.5" stroke="#c9a05a" stroke-width="1.6" stroke-linecap="round" fill="none"/>
-      </svg>
-      <h1>Ferry <span class="zh">摆渡口</span></h1>
+      <h1>Ferry <span class="zh">渡口</span></h1>
     </div>
     <p class="ferry-sub">把这段对话带去另一个 AI。</p>
     <button id="take" class="btn-primary">带走这段对话 / Take this chat</button>

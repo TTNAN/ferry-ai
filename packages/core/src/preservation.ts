@@ -79,6 +79,10 @@ export function buildPreservationReport(conv: Conversation, opts: PreservationOp
     fields.push({ field: 'toolCalls', status: 'lost', detail: 'this adapter cannot capture tool calls or reasoning' });
   }
 
+  for (const o of conv.omissions ?? []) {
+    fields.push({ field: `omitted:${o.kind}`, status: 'lost', detail: `${o.count} 条/项 - ${o.detail}` });
+  }
+
   const messages: MessageReport[] = conv.messages.map((m) => ({ messageId: m.id, fields: messageFields(m) }));
 
   // When the archive keeps the platform's raw payload, nothing the readable

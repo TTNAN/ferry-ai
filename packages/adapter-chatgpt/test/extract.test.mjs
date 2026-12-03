@@ -66,7 +66,7 @@ test('extract() fails clearly when the session has no accessToken', async () => 
   );
 });
 
-test('reasoning_recap nodes become reasoning messages, never empty ghosts', async () => {
+test('reasoning_recap nodes are omitted from the readable layer, disclosed, and the chain is spliced', async () => {
   const raw = {
     title: 'fixture', conversation_id: 'conv-recap-001', current_node: 'r3',
     mapping: {
@@ -83,11 +83,20 @@ test('reasoning_recap nodes become reasoning messages, never empty ghosts', asyn
     },
   };
   const conv = await mapChatGptConversation(raw);
-  assert.equal(conv.messages.length, 3);
-  assert.deepEqual(conv.messages.map((m) => m.role), ['user', 'reasoning', 'assistant']);
-  assert.equal(conv.messages[1].content, '思考了一秒');
+  // readable layer: only the real turns, no ghost and no recap message
+  assert.equal(conv.messages.length, 2);
+  assert.equal(conv.manifest.messageCount, 2);
+  assert.deepEqual(conv.messages.map((m) => m.role), ['user', 'assistant']);
   assert.ok(conv.messages.every((m) => m.content.length > 0), 'no empty ghost messages');
-  assert.match(conv.messages[1].conversionNote, /reasoning_recap/);
+  // chain spliced: the reply points at the user message, not the dropped recap
+  assert.equal(conv.messages[1].parentId, 'r1');
+  // omission disclosed and reported raw-retained once raw is attached
+  assert.deepEqual(conv.omissions?.map((o) => [o.kind, o.count]), [['reasoning_recap', 1]]);
+  const { buildPreservationReport } = await import('@ferry/core');
+  const report = buildPreservationReport({ ...conv, raw });
+  const omitted = report.fields.find((f) => f.field === 'omitted:reasoning_recap');
+  assert.equal(omitted.status, 'raw-retained');
+  assert.match(omitted.detail, /1 条/);
 });
 
 test('app render markup (<text> spans, <Cite> markers) is cleaned and disclosed', async () => {

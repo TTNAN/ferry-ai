@@ -67,10 +67,22 @@ export interface Manifest {
   exportedAt: string;
 }
 
+export interface ConversationOmission {
+  /** What was deliberately left out of the readable layer, e.g. reasoning_recap. */
+  kind: string;
+  count: number;
+  /** Bilingual why/where, shown on the receipt. */
+  detail: string;
+}
+
 export interface Conversation {
   manifest: Manifest;
   messages: Message[];
   branches: Branch[];
+  /** Source items deliberately excluded from the readable layer (e.g.
+   *  thinking-recap nodes). Never silent: the receipt lists every omission,
+   *  and the items stay in raw when a raw layer exists. */
+  omissions?: ConversationOmission[];
   /** The source platform's original payload, kept verbatim when the adapter
    *  can capture it. Mapping can drop fields a schema does not know yet;
    *  raw is the guarantee that nothing is silently lost. Archived as
