@@ -39,9 +39,13 @@ export interface PreservationOptions {
 
 function messageFields(m: Message): FieldReport[] {
   const fields: FieldReport[] = [];
-  fields.push(m.content.length > 0
-    ? { field: 'content', status: 'preserved' }
-    : { field: 'content', status: 'lost', detail: 'empty message body' });
+  if (m.conversionNote) {
+    fields.push({ field: 'content', status: 'converted', detail: m.conversionNote });
+  } else {
+    fields.push(m.content.length > 0
+      ? { field: 'content', status: 'preserved' }
+      : { field: 'content', status: 'lost', detail: 'empty message body' });
+  }
   fields.push(m.createdAt !== null
     ? { field: 'timestamp', status: 'preserved' }
     : { field: 'timestamp', status: 'lost', detail: 'source did not expose a timestamp' });

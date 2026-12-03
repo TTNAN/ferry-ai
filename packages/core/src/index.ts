@@ -38,6 +38,10 @@ export interface Message {
   parentId: string | null;
   role: 'user' | 'assistant' | 'system' | 'tool_call' | 'tool_result' | 'reasoning';
   content: string;
+  /** Set when the readable layer had to change the source content (recap
+   *  folding, markup cleanup, unsupported content type). The receipt reports
+   *  the field as converted with this note; the original stays in raw. */
+  conversionNote?: string;
   createdAt: string | null;
   model?: string;
   attachments: AttachmentRef[];
