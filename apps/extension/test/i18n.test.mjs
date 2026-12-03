@@ -61,3 +61,12 @@ test('fieldLabel/detailLabel translate known report tokens', () => {
   assert.equal(detailLabel('3 branch(es) archived', 'zh'), '已存档 3 条分支');
   assert.equal(fieldLabel('timestamp', 'en'), 'timestamp');
 });
+
+test('renderOutHtml escapes HTML and wraps digit runs in number spans', async () => {
+  const { renderOutHtml } = await import('../lib/.test-popup-view.mjs');
+  const html = renderOutHtml('保留 15 / 丢失 0 <b>x</b>');
+  assert.ok(html.includes('<span class="num">15</span>'));
+  assert.ok(html.includes('<span class="num">0</span>'));
+  assert.ok(html.includes('&lt;b&gt;'));
+  assert.ok(!html.includes('<b>'));
+});
