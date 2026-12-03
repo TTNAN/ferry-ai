@@ -9,6 +9,12 @@ import * as kimi from '@ferry/adapter-kimi';
 import * as doubao from '@ferry/adapter-doubao';
 import * as yuanbao from '@ferry/adapter-yuanbao';
 import * as gemini from '@ferry/adapter-gemini';
+import { S, langFrom, type Lang } from '../lib/strings';
+
+async function getLang(): Promise<Lang> {
+  const { ferryLang } = await browser.storage.local.get('ferryLang');
+  return langFrom(browser.i18n?.getUILanguage?.(), ferryLang);
+}
 
 interface Adapter {
   id: string;
@@ -86,7 +92,7 @@ async function domScrape(selectors: DomSelectors): Promise<SimpleMessageInput[]>
       },
       sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
     });
-    lastCaptureWarnings = captureWarnings(r.messages, r);
+    lastCaptureWarnings = captureWarnings(r.messages, r, await getLang());
     return r.messages;
   } finally {
     scroller.scrollTop = home;
@@ -104,7 +110,7 @@ async function takeAway() {
     if (!conv.manifest.title) conv.manifest.title = pageTitle();
     if (conv.messages.length === 0) {
       // Never store or hand over an empty archive: a 0-message capture means the read failed.
-      return { ok: false, error: '没有读到任何消息(0 条),不会生成存档。请滚动一下对话再试一次,仍然不行请截图反馈。 / No messages were captured (0), so no archive was made. Scroll the chat once and retry; if it persists, send a screenshot.' };
+      return { ok: false, error: S.zeroCaptured[await getLang()] };
     }
     await browser.storage.local.set({ ferryConversation: conv });
     // chatgpt/claude use the platform's internal API; grok/deepseek/kimi try it first with DOM fallback;
@@ -124,7 +130,7 @@ async function takeAway() {
  */
 async function exportArchive(includeRaw: boolean) {
   const { ferryConversation } = await browser.storage.local.get('ferryConversation');
-  if (!ferryConversation) return { ok: false, error: 'no captured conversation - run Take this chat first' };
+  if (!ferryConversation) return { ok: false, error: S.noStoredContent[await getLang()] };
   try {
     const conv = ferryConversation as Conversation;
     const effective = includeRaw ? conv : { ...conv, raw: undefined };
@@ -147,10 +153,10 @@ async function continueHere() {
   const adapter = adapters.find((a) => a.matches(url));
   if (!adapter) return { ok: false, error: 'unsupported site' };
   const { ferryConversation } = await browser.storage.local.get('ferryConversation');
-  if (!ferryConversation) return { ok: false, error: 'no captured conversation - run Take this chat first' };
+  if (!ferryConversation) return { ok: false, error: S.noStoredContent[await getLang()] };
   const conv = ferryConversation as Conversation;
   if (!conv.messages || conv.messages.length === 0) {
-    return { ok: false, error: '已存的存档里没有消息(0 条),不能继续。请重新"带走这段对话"。 / The stored archive has 0 messages, so Continue is blocked. Take the chat again.' };
+    return { ok: false, error: S.storedEmpty[await getLang()] };
   }
   const listInputs = () =>
     Array.from(document.querySelectorAll<HTMLInputElement>('input[type="file"]')).map(
@@ -165,8 +171,9 @@ async function continueHere() {
     // Some targets reject .zip uploads: fall back to a single Markdown or
     // plain-text transcript, or paste the transcript when nothing uploads.
     const plan = chooseUploadPlan(listInputs());
+    const lang = await getLang();
     if (plan.format === 'paste') {
-      const text = `${buildHandoffPrompt(conv, 'inline')}\n\n${buildTranscript(conv)}`;
+      const text = `${buildHandoffPrompt(conv, 'inline', undefined, lang)}\n\n${buildTranscript(conv)}`;
       let placed = false;
       try {
         placed = await pasteIntoComposer(text, location.hostname);
@@ -206,7 +213,8 @@ async function continueHere() {
           } catch { return false; }
         },
       },
-      plan.format
+      plan.format,
+      lang
     );
   } catch (e) {
     return { ok: false, error: String(e) };

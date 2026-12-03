@@ -116,15 +116,20 @@ export async function collectFullHistory(h: ScrollHooks, opts: ScrollOptions = {
 }
 
 /** Plain-language warnings about a possibly incomplete page capture. */
-export function captureWarnings(messages: Array<{ role: string }>, r?: Pick<ScrollResult, 'reachedTop' | 'stable' | 'truncatedByTime'>): string[] {
+export function captureWarnings(
+  messages: Array<{ role: string }>,
+  r?: Pick<ScrollResult, 'reachedTop' | 'stable' | 'truncatedByTime'>,
+  lang: 'zh' | 'en' | 'bi' = 'bi',
+): string[] {
+  const pick = (zh: string, en: string) => (lang === 'zh' ? zh : lang === 'en' ? en : `${zh} / ${en}`);
   const w: string[] = [];
-  if (r && !r.reachedTop) w.push('没能滚到对话最顶部,更早的消息可能没读到 / could not reach the top of the chat; older messages may be missing');
-  if (r && !r.stable) w.push('两次读取的内容不一致,页面可能还在加载 / two passes disagreed; the page may still be loading');
-  if (r?.truncatedByTime) w.push('读取超时,只读到一部分 / timed out; only part of the chat was read');
+  if (r && !r.reachedTop) w.push(pick('没能滚到对话最顶部,更早的消息可能没读到', 'could not reach the top of the chat; older messages may be missing'));
+  if (r && !r.stable) w.push(pick('两次读取的内容不一致,页面可能还在加载', 'two passes disagreed; the page may still be loading'));
+  if (r?.truncatedByTime) w.push(pick('读取超时,只读到一部分', 'timed out; only part of the chat was read'));
   const users = messages.filter((m) => m.role === 'user').length;
   const assistants = messages.filter((m) => m.role === 'assistant').length;
   if (users > 0 && Math.abs(users - assistants) > 1) {
-    w.push(`用户 ${users} 条、助手 ${assistants} 条,数量对不上,可能漏读 / ${users} user vs ${assistants} assistant messages; some may be missing`);
+    w.push(pick(`用户 ${users} 条、助手 ${assistants} 条,数量对不上,可能漏读`, `${users} user vs ${assistants} assistant messages; some may be missing`));
   }
   return w;
 }

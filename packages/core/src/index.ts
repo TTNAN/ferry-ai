@@ -14,7 +14,7 @@
  */
 
 import { createZip } from './archive.js';
-import { buildArchiveEntries, buildHandoffPrompt } from './handoff.js';
+import { buildArchiveEntries, buildHandoffPrompt, type PromptLang } from './handoff.js';
 import { buildTranscript } from './transcript.js';
 export * from './archive.js';
 export * from './handoff.js';
@@ -211,19 +211,19 @@ export interface InjectReport {
  */
 export type InjectFormat = 'zip' | 'transcript-md' | 'transcript-txt';
 
-export async function injectArchive(conv: Conversation, hooks: InjectHooks, format: InjectFormat = 'zip'): Promise<InjectReport> {
+export async function injectArchive(conv: Conversation, hooks: InjectHooks, format: InjectFormat = 'zip', lang: PromptLang = 'bi'): Promise<InjectReport> {
   let filename: string;
   let bytes: Uint8Array;
   let prompt: string;
   if (format === 'zip') {
     filename = `${conv.manifest.conversationId}.aictx.zip`;
     bytes = createZip(buildArchiveEntries(conv));
-    prompt = buildHandoffPrompt(conv);
+    prompt = buildHandoffPrompt(conv, 'archive', filename, lang);
   } else {
     const ext = format === 'transcript-txt' ? '.txt' : '.md';
     filename = `${conv.manifest.conversationId}.transcript${ext}`;
     bytes = new TextEncoder().encode(buildTranscript(conv));
-    prompt = buildHandoffPrompt(conv, 'transcript', filename);
+    prompt = buildHandoffPrompt(conv, 'transcript', filename, lang);
   }
   const archiveUploaded = hooks.uploadArchive ? await hooks.uploadArchive(filename, bytes) : false;
   const promptPlaced = hooks.pastePrompt ? await hooks.pastePrompt(prompt) : false;

@@ -69,3 +69,12 @@ test('warnings: role imbalance is reported', () => {
   assert.match(w[0], /3 user vs 1 assistant/);
   assert.deepEqual(captureWarnings(mk(8)), []);
 });
+
+test('captureWarnings honors lang', () => {
+  const zh = captureWarnings([{ role: 'user' }, { role: 'user' }, { role: 'user' }, { role: 'assistant' }], undefined, 'zh');
+  assert.match(zh[0], /数量对不上/);
+  assert.doesNotMatch(zh[0], /user vs/);
+  const en = captureWarnings([{ role: 'user' }, { role: 'user' }, { role: 'user' }, { role: 'assistant' }], undefined, 'en');
+  assert.match(en[0], /3 user vs 1 assistant/);
+  assert.doesNotMatch(en[0], /数量对不上/);
+});
