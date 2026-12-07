@@ -1,7 +1,7 @@
 {
   "name": "ferry-ai",
   "private": true,
-  "version": "0.0.9",
+  "version": "0.0.10",
   "description": "Ferry - Take this chat to another AI. Lossless, verifiable, local-first conversation transfer.",
   "license": "GPL-3.0-only",
   "type": "module",
