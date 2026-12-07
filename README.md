@@ -1,67 +1,101 @@
-# Ferry
+<p align="center">
+  <img src="docs/images/banner-zh.png" alt="Ferry 渡:把这段对话带去另一个 AI" width="100%">
+</p>
 
-**Take this chat to another AI.**
+<p align="center">
+  <a href="https://github.com/TTNAN/ferry-ai/releases"><img src="https://img.shields.io/github/v/release/TTNAN/ferry-ai?include_prereleases&label=下载&color=1f3a6e" alt="Release"></a>
+  <img src="https://img.shields.io/badge/Chrome-MV3-0f766e" alt="Chrome MV3">
+  <img src="https://img.shields.io/badge/隐私-纯本地-5fe3c0" alt="Local-only">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-6b7280" alt="GPL-3.0"></a>
+</p>
 
-You're mid-conversation with ChatGPT and the answers aren't cutting it. Ferry packs up that exact conversation, messages, attachments, branches, and carries it to Claude, Gemini, DeepSeek, Kimi, or wherever you want to continue. One click to take it away, one click to keep going.
+<p align="center"><b>中文</b> · <a href="README_EN.md">English</a></p>
 
-## The user flow
+# Ferry 渡
 
-1. **Take away.** On any supported AI chat page, click the Ferry icon in your browser toolbar, then "Take this chat". Ferry reads the conversation through the platform's own web API (the same one the page uses), in your browser, on your login. Nothing is uploaded anywhere.
-2. **Check.** Ferry shows a per-field receipt: "42 messages, 3 attachments, 2 branches; 51 fields preserved, 0 converted, 2 lost - and here is exactly what was lost." The verification is a real round-trip check plus a preserved/converted/lost report per field, not a vibes-based claim.
-3. **Continue.** Pick a target and click "Open & continue". Ferry opens a new chat there and places your conversation as a structured archive attachment plus a short handoff prompt in the composer; you check it and press send. Already on the target page? "Continue here" does the same in the current tab.
-4. **Pick up an earlier one.** Ferry keeps your last 10 captures in the popup, so taking a new chat does not throw away the previous one.
+**和 ChatGPT 聊到一半不满意?一键把这段对话带去 Claude、Gemini、DeepSeek、Kimi 接着聊。**
 
-Bringing long-term memory (custom instructions, saved memories) along is planned, not built yet.
+不用复制粘贴,不用重新交代背景。Ferry 把当前对话原样打包(消息、附件、分支),放进你选的另一个 AI,你检查一眼,点发送,接着聊。
 
-## Roadmap
+<p align="center"><img src="docs/images/flow-zh.png" alt="带走 → 核对 → 继续" width="100%"></p>
 
-| Stage | Platforms | Status |
+## 为什么用 Ferry
+
+- **一键迁移**:8 个主流 AI 互相带,不挑来源也不挑去处。
+- **看得见丢了什么**:每次带走都有逐项回执,保留、转换、丢失一项项列清楚,不是"应该没问题"。
+- **纯本地**:没有服务器、没有账号、没有统计。对话只在你的浏览器里,只去你自己选的那个 AI。
+- **你说了算**:Ferry 只把内容放进输入框,绝不替你点发送。
+- **不怕覆盖**:弹窗保留最近 10 次带走的对话,随时挑一条接着用。
+
+<p align="center"><img src="docs/images/popup-zh.png" alt="Ferry 弹窗:带走后的逐项回执和最近记录" width="320"></p>
+
+## 支持的平台
+
+ChatGPT · Claude · Gemini · DeepSeek · Kimi · 豆包 · 元宝 · Grok(任意两两互带)
+
+## 安装(1 分钟)
+
+1. 到 [Releases](https://github.com/TTNAN/ferry-ai/releases) 下载最新的 `ferryextension-*-chrome.zip`,解压。
+2. 打开 `chrome://extensions`,右上角打开"开发者模式"。
+3. 点"加载已解压的扩展程序",选刚解压的文件夹。工具栏出现帆船图标就装好了。
+
+详细步骤和实测清单见 [INSTALL_ZH.md](INSTALL_ZH.md)。还没上架 Chrome 商店。
+
+## 怎么用
+
+1. **带走**:在任一支持的 AI 聊天页,点工具栏的 Ferry 图标 →"带走这段对话"。Ferry 通过页面自己用的网页接口读取对话,全程在你的浏览器、你的登录态下完成。
+2. **核对**:看回执,例如"12 条消息、1 个附件;保留 46、转换 2、Ferry 丢失 0",并列出具体缺了什么。
+3. **继续**:在"去这里继续"选目标 AI,点"打开并继续"。Ferry 新开对话,放好存档附件和一段引导语;如果目标站拒收附件,会自动改为把全文直接放进输入框。你检查后自己点发送。已经在目标页了?点"在这里继续"。
+
+带上长期记忆(自定义指令、已存记忆)在计划中,还没做。
+
+## 路线图
+
+| 阶段 | 平台 | 状态 |
 |---|---|---|
-| Web chats | ChatGPT, Claude, Gemini, DeepSeek, Kimi, Doubao, Yuanbao, Grok | adapters built, live testing in progress (see below) |
-| Next web chats | Qwen, ERNIE (Wenxiaoyan), Lingguang; local-client imports (Cherry Studio, Chatbox) | planned |
-| Memory transfer | custom instructions and saved memories | planned |
-| Agent platforms | Meta Muse, Hark | via official export + memory injection (see Honest limits) |
-| Pro track | Antigravity, Claude Code, Codex (local session files) | later |
+| 网页聊天 | ChatGPT、Claude、Gemini、DeepSeek、Kimi、豆包、元宝、Grok | 适配器已完成,实测进行中(见下表) |
+| 下一批网页聊天 | Qwen、文小言、灵光;本地客户端导入(Cherry Studio、Chatbox) | 计划中 |
+| 记忆迁移 | 自定义指令、已存记忆 | 计划中 |
+| Agent 类 | Meta Muse、Hark | 走官方导出 + 记忆注入(见"诚实的限制") |
+| Pro 线 | Antigravity、Claude Code、Codex(本地会话文件) | 后续 |
 
-## Adapter status
+## 适配器现状
 
-One row per platform. "Fixture-tested" means the adapter's mapping has unit
-tests against recorded payloads; "live" means a real account on the real
-site - nothing below has had a full live run yet.
+每个平台一行。"固件测试"指适配器用录制的数据跑过单元测试;"实测"指真实账号真实网站——只有 Gemini 和 Kimi 做过访客模式实测,其余待登录账号实测。
 
-| Platform | Take-away (capture) | Continue (inject) | Tested |
+| 平台 | 带走(捕获) | 继续(注入) | 测试情况 |
 |---|---|---|---|
-| ChatGPT | internal API, keeps raw payload | archive + prompt | fixture-tested; live untested |
-| Claude | internal API, keeps raw payload | archive + prompt | fixture-tested; live untested |
-| Grok | internal API (best-effort) + DOM fallback, keeps raw on the API path | archive + prompt | fixture-tested; live untested |
-| DeepSeek | internal API (best-effort) + DOM fallback, keeps raw on the API path | archive + prompt | fixture-tested; live untested |
-| Kimi | internal API (best-effort) + DOM fallback, keeps raw on the API path | archive + prompt | fixture-tested; live untested |
-| Doubao | DOM scrape only, no branches/attachments | archive + prompt | fixture-tested; live untested |
-| Yuanbao | DOM scrape only, no branches/attachments | archive + prompt | extract verified in guest mode; inject live untested |
-| Gemini | DOM scrape only, no branches/attachments | archive + prompt | extract verified in guest mode; inject live untested |
-| Meta Muse / Hark | official export route | memory injection | v2, not built |
+| ChatGPT | 内部 API,保留原始 payload | 存档 + 引导语 | 固件测试;实测未做 |
+| Claude | 内部 API,保留原始 payload | 存档 + 引导语 | 固件测试;实测未做 |
+| Grok | 内部 API(尽力)+ DOM 兜底,API 路径保留 raw | 存档 + 引导语 | 固件测试;实测未做 |
+| DeepSeek | 内部 API(尽力)+ DOM 兜底,API 路径保留 raw | 存档 + 引导语 | 固件测试;实测未做 |
+| Kimi | 内部 API(尽力)+ DOM 兜底,API 路径保留 raw | 存档 + 引导语 | 注入已在访客模式实测(上传被拒时自动改为内联全文);带走需登录,未实测 |
+| 豆包 | 仅 DOM 抓取,无分支/附件 | 存档 + 引导语 | 固件测试;实测未做 |
+| 元宝 | 仅 DOM 抓取,无分支/附件 | 存档 + 引导语 | 抓取已在访客模式验证;注入实测未做 |
+| Gemini | 仅 DOM 抓取,无分支/附件 | 存档 + 引导语 | 带走已在访客模式实测(Gemini → Kimi 全流程跑通);注入实测未做 |
+| Meta Muse / Hark | 官方导出路径 | 记忆注入 | v2,未实现 |
 
-## Honest limits
+## 诚实的限制
 
-- **Web injection is reference material, not real history.** No web AI lets a third party import a conversation as genuine chat turns. Ferry hands the target a complete, verifiable archive of your conversation; the model treats it as context, not memory. True turn-for-turn replay is only possible through API clients, which is a later, separate mode.
-- **Muse and Hark are different beasts.** They are persistent-memory agents, not per-conversation chats. Their official exports are account-wide and their terms bar automated scraping, so Ferry's path there is: official export, local parsing, you pick what travels. No exceptions.
-- **Platforms change without notice.** Adapters can break when a site updates. The adapter test harness exists so the community catches this fast.
+- **网页注入是参考资料,不是真历史。** 没有任何网页 AI 允许第三方把对话导入成真实聊天轮次。Ferry 交给目标方的是完整、可校验的对话存档,模型把它当上下文,而不是"自己的记忆"。真正逐轮回放只能通过 API 客户端实现,那是之后的独立模式。
+- **Muse 和 Hark 是另一类东西。** 它们是"持久记忆 Agent",不是按会话组织的聊天。官方导出是账号级的,服务条款禁止自动化抓取,所以 Ferry 在那里的路径是:官方导出、本地解析、你来挑选要带走的内容。没有例外。
+- **平台说改就改。** 网站更新可能让适配器失效,适配器测试桩就是为了让社区尽快发现和修复。
 
-## Privacy stance
+## 隐私立场
 
-Ferry is **local-only**. No servers, no accounts, no telemetry, no analytics, and no "smart" feature that quietly sends your conversation to a third party (no cloud compression APIs, nothing). Ferry never auto-submits: it places the archive and handoff prompt in the composer and you press send yourself. Your conversations never leave your machine unless you click "Continue" and Ferry places them into the target AI you chose. Note that the `.aictx` archive keeps the platform's verbatim raw responses in `raw/source.json`: it can contain fields the readable layer does not show, so Ferry leaves it out when it places an archive into a target AI. "Export archive" keeps it (use "Export without raw" to share a copy without it). Every adapter is open source and auditable.
+Ferry **纯本地**。没有服务器、没有账号、没有遥测、没有统计,也没有任何会把你的对话悄悄发给第三方的"智能"功能(不做云端压缩,不调外部 API)。Ferry 绝不自动点发送:它只把存档和引导语放进输入框,由你自己检查后发送。除非你点"继续"把对话交给你自己选的目标 AI,否则数据不离开你的机器。注意:.aictx 存档会在 raw/source.json 里逐字留存平台的原始响应,其中可能包含可读层未显示的字段;所以 Ferry 把存档放进目标 AI 时默认不带这一层。"导出存档"会保留它,想分享不含 raw 的副本请用"导出(不含 raw 层)"。所有适配器开源可审。
 
-## Repository layout
+## 仓库结构
 
-- `packages/core` - the `.aictx` interchange format (schema, verifier, preservation report, handoff prompt)
-- `packages/adapter-*` - one adapter per platform: chatgpt, claude, gemini, deepseek, kimi, doubao, yuanbao, grok
-- `apps/extension` - the browser extension (WXT, Manifest V3); `lib/platforms.ts` is the single list of supported sites
-- `docs/ARCHITECTURE.md` - how core, adapters and verification fit together
+- `packages/core` - `.aictx` 交换格式(schema、校验器、保留报告、引导语)
+- `packages/adapter-*` - 每个平台一个适配器:chatgpt、claude、gemini、deepseek、kimi、doubao、yuanbao、grok
+- `apps/extension` - 浏览器插件(WXT,Manifest V3);`lib/platforms.ts` 是支持站点的唯一清单
+- `docs/ARCHITECTURE.md` - 核心、适配器与校验机制如何组合
 
-## Status
+## 开发
 
-Early preview. Not in any store yet; each GitHub release has a Chrome zip you can load unpacked (see `INSTALL_ZH.md`). `npm test` runs the unit tests, `npm run build:extension` builds the extension. See `docs/ARCHITECTURE.md` for where to start contributing an adapter.
+早期预览版,还没上架商店;每个 GitHub Release 都附带 Chrome 安装包,可以按 `INSTALL_ZH.md` 以开发者模式加载。`npm test` 跑单元测试,`npm run build:extension` 构建插件。想贡献适配器,从 `docs/ARCHITECTURE.md` 开始。
 
-## License
+## 许可证
 
-GPL-3.0. The `.aictx` format specification may later be split out under a more permissive license so other tools can interoperate freely.
+GPL-3.0。`.aictx` 格式规范之后可能单独以更宽松的许可证发布,方便其他工具互通。
