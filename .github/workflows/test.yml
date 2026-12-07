@@ -15,3 +15,11 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run typecheck
+      - name: Build the extension
+        run: npm run build:extension
+      - name: Typecheck the extension
+        run: npx tsc --noEmit -p apps/extension/.wxt/tsconfig.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ferry-chrome-mv3
+          path: apps/extension/.output/chrome-mv3

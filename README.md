@@ -8,16 +8,18 @@ You're mid-conversation with ChatGPT and the answers aren't cutting it. Ferry pa
 
 1. **Take away.** On any supported AI chat page, click the Ferry icon in your browser toolbar, then "Take this chat". Ferry reads the conversation through the platform's own web API (the same one the page uses), in your browser, on your login. Nothing is uploaded anywhere.
 2. **Check.** Ferry shows a per-field receipt: "42 messages, 3 attachments, 2 branches; 51 fields preserved, 0 converted, 2 lost - and here is exactly what was lost." The verification is a real round-trip check plus a preserved/converted/lost report per field, not a vibes-based claim.
-3. **Continue.** Pick a target. Ferry opens it and injects your conversation as a structured archive attachment plus a short handoff prompt. The new AI picks up where you left off.
-4. **Optional: bring memory.** A checkbox adds your long-term memory (custom instructions, saved memories) to the transfer.
+3. **Continue.** Pick a target and click "Open and continue". Ferry opens a new chat there and places your conversation as a structured archive attachment plus a short handoff prompt in the composer; you check it and press send. Already on the target page? "Continue here" does the same in the current tab.
+4. **Pick up an earlier one.** Ferry keeps your last 10 captures in the popup, so taking a new chat does not throw away the previous one.
 
-## Platform tiers and rollout
+Bringing long-term memory (custom instructions, saved memories) along is planned, not built yet.
 
-| Tier | Platforms | Status |
+## Roadmap
+
+| Stage | Platforms | Status |
 |---|---|---|
-| v0.1 | ChatGPT, Claude, Gemini | planned |
-| v0.2 | DeepSeek, Kimi, Doubao, Yuanbao | planned |
-| v0.3 | Grok, Qwen, ERNIE (Wenxiaoyan), Lingguang; local-client imports (Cherry Studio, Chatbox) | planned |
+| Web chats | ChatGPT, Claude, Gemini, DeepSeek, Kimi, Doubao, Yuanbao, Grok | adapters built, live testing in progress (see below) |
+| Next web chats | Qwen, ERNIE (Wenxiaoyan), Lingguang; local-client imports (Cherry Studio, Chatbox) | planned |
+| Memory transfer | custom instructions and saved memories | planned |
 | Agent platforms | Meta Muse, Hark | via official export + memory injection (see Honest limits) |
 | Pro track | Antigravity, Claude Code, Codex (local session files) | later |
 
@@ -47,18 +49,18 @@ site - nothing below has had a full live run yet.
 
 ## Privacy stance
 
-Ferry is **local-only**. No servers, no accounts, no telemetry, no analytics, and no "smart" feature that quietly sends your conversation to a third party (no cloud compression APIs, nothing). Ferry never auto-submits: it places the archive and handoff prompt in the composer and you press send yourself. Your conversations never leave your machine unless you click "Continue" and Ferry places them into the target AI you chose. Note that the `.aictx` archive keeps the platform's verbatim raw responses in `raw/source.json`: it can contain fields the readable layer does not show, so when you inject or share an archive, that raw layer travels with it. Every adapter is open source and auditable.
+Ferry is **local-only**. No servers, no accounts, no telemetry, no analytics, and no "smart" feature that quietly sends your conversation to a third party (no cloud compression APIs, nothing). Ferry never auto-submits: it places the archive and handoff prompt in the composer and you press send yourself. Your conversations never leave your machine unless you click "Continue" and Ferry places them into the target AI you chose. Note that the `.aictx` archive keeps the platform's verbatim raw responses in `raw/source.json`: it can contain fields the readable layer does not show, so Ferry leaves it out when it places an archive into a target AI. "Export archive" keeps it (use "Export without raw" to share a copy without it). Every adapter is open source and auditable.
 
 ## Repository layout
 
-- `packages/core` - the `.aictx` interchange format (schema + verifier)
-- `packages/adapter-chatgpt` - the first adapter (capture + inject)
-- `apps/extension` - the browser extension shell (WXT)
+- `packages/core` - the `.aictx` interchange format (schema, verifier, preservation report, handoff prompt)
+- `packages/adapter-*` - one adapter per platform: chatgpt, claude, gemini, deepseek, kimi, doubao, yuanbao, grok
+- `apps/extension` - the browser extension (WXT, Manifest V3); `lib/platforms.ts` is the single list of supported sites
 - `docs/ARCHITECTURE.md` - how core, adapters and verification fit together
 
 ## Status
 
-Early scaffold. Nothing is published to any store. See `docs/ARCHITECTURE.md` for where to start contributing an adapter.
+Early preview. Not in any store yet; each GitHub release has a Chrome zip you can load unpacked (see `INSTALL_ZH.md`). `npm test` runs the unit tests, `npm run build:extension` builds the extension. See `docs/ARCHITECTURE.md` for where to start contributing an adapter.
 
 ## License
 

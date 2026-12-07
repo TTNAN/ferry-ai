@@ -1,7 +1,9 @@
 import { browser } from 'wxt/browser';
 import { buildHandoffPrompt, buildTranscript, buildArchiveEntries, createZip, type Conversation } from '@ferry/core';
 import { S, langFrom, type Lang } from '../../lib/strings';
-import { shellHtml, receiptLines, fmtSize, renderOutHtml } from '../../lib/popup-view';
+import { shellHtml, receiptLines, fmtSize, renderOutHtml, recentHtml } from '../../lib/popup-view';
+import { platformById } from '../../lib/platforms';
+import { readHistory, selectCapture } from '../../lib/history';
 
 const app = document.getElementById('app')!;
 let lang: Lang = 'en';
@@ -101,6 +103,7 @@ function bind() {
       return;
     }
     setOut(out, receiptLines(r, lang).join('\n'));
+    void renderRecent();
   };
 
   document.getElementById('cont')!.onclick = async () => {
@@ -132,16 +135,68 @@ function bind() {
   };
   document.getElementById('exp')!.onclick = () => exportZip(true);
   document.getElementById('expnr')!.onclick = () => exportZip(false);
+
+  // Open the chosen platform in a new tab and continue there. The popup
+  // closes when the tab opens, so the background script carries it out.
+  const target = document.getElementById('target') as HTMLSelectElement;
+  void browser.storage.local.get('ferryTarget').then(({ ferryTarget }) => {
+    if (typeof ferryTarget === 'string' && platformById(ferryTarget)) target.value = ferryTarget;
+  });
+  target.onchange = () => browser.storage.local.set({ ferryTarget: target.value });
+  document.getElementById('opengo')!.onclick = async () => {
+    const out = document.getElementById('out')!;
+    if (!(await loadStored())) {
+      setOut(out, S.noStored[lang]);
+      return;
+    }
+    const p = platformById(target.value);
+    if (!p) return;
+    await browser.storage.local.set({ ferryTarget: p.id });
+    setOut(out, S.opening[lang]);
+    await browser.runtime.sendMessage({ type: 'ferry:open-and-continue', url: p.newChatUrl, platform: p.id });
+  };
+}
+
+async function renderRecent() {
+  const box = document.getElementById('recent');
+  if (!box) return;
+  const kv = browser.storage.local as never;
+  const list = await readHistory(kv);
+  const current = await loadStored();
+  box.innerHTML = recentHtml(list, current?.manifest.conversationId ?? null, lang);
+  box.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => {
+    b.onclick = async () => {
+      const ok = await selectCapture(kv, b.dataset.id!);
+      setOut(document.getElementById('out')!, ok ? S.recentPicked[lang] : S.recentGone[lang]);
+      await renderRecent();
+    };
+  });
+}
+
+/** Show the outcome of the last "Open and continue" once, if it is recent. */
+async function showLastContinue() {
+  const { ferryLastContinue } = await browser.storage.local.get('ferryLastContinue');
+  const last = ferryLastContinue as { at: number; platform: string; result: any } | undefined;
+  if (!last || Date.now() - last.at > 10 * 60_000) return;
+  await browser.storage.local.remove('ferryLastContinue');
+  const name = platformById(last.platform)?.name[lang] ?? last.platform;
+  const r = last.result ?? {};
+  setOut(
+    document.getElementById('out')!,
+    r.ok ? `${S.lastContinueOk[lang]} ${name}` : `${S.lastContinueFail[lang]} ${name} - ${r.error ?? S.unknownError[lang]}`
+  );
 }
 
 function render() {
   app.innerHTML = shellHtml(lang);
   bind();
+  void renderRecent();
 }
 
 async function init() {
   const { ferryLang } = await browser.storage.local.get('ferryLang');
   lang = langFrom(browser.i18n?.getUILanguage?.(), ferryLang);
   render();
+  await showLastContinue();
 }
 init();

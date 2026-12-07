@@ -211,7 +211,13 @@ export interface InjectReport {
  */
 export type InjectFormat = 'zip' | 'transcript-md' | 'transcript-txt';
 
-export async function injectArchive(conv: Conversation, hooks: InjectHooks, format: InjectFormat = 'zip', lang: PromptLang = 'bi'): Promise<InjectReport> {
+/**
+ * Place the archive (or transcript) and the handoff prompt into a target
+ * composer. The raw layer stays out unless includeRaw is set: it can hold
+ * fields the readable layer never shows, and the target AI does not need it.
+ */
+export async function injectArchive(conv: Conversation, hooks: InjectHooks, format: InjectFormat = 'zip', lang: PromptLang = 'bi', includeRaw = false): Promise<InjectReport> {
+  if (!includeRaw) conv = { ...conv, raw: undefined };
   let filename: string;
   let bytes: Uint8Array;
   let prompt: string;

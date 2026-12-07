@@ -3,6 +3,8 @@
  * so the screenshot harness can bundle it standalone.
  */
 import { S, fieldLabel, detailLabel, type Lang } from './strings';
+import { PLATFORMS } from './platforms';
+import type { HistoryEntry } from './history';
 
 export function shellHtml(lang: Lang): string {
   return `
@@ -63,6 +65,18 @@ export function shellHtml(lang: Lang): string {
     }
     .ferry-out .num { color: #0f766e; font-weight: 600; }
     .ferry-out:empty { display: none; }
+    .ferry-target { display: flex; gap: 8px; align-items: center; margin: 0 0 8px; }
+    .ferry-target label { font-size: 12px; color: #6b7280; flex: none; }
+    .ferry-target select {
+      flex: 1; min-width: 0; padding: 7px 8px; border-radius: 10px; border: 1px solid #d8d2c4;
+      background: #fff; color: #1c2230; font: inherit; font-size: 13px;
+    }
+    .ferry-target button { width: auto !important; flex: none; margin: 0 !important; padding: 7px 10px !important; font-size: 12px !important; }
+    .ferry-recent { margin: 10px 0 0; }
+    .ferry-recent h2 { font-size: 12px; font-weight: 600; color: #6b7280; margin: 0 0 6px; }
+    .ferry-recent button { font-size: 12px; padding: 6px 10px; margin: 0 0 4px; }
+    .ferry-recent .meta { color: #6b7280; }
+    .ferry-recent .cur { color: #0f766e; font-weight: 600; }
   </style>
   <div class="ferry">
     <div class="ferry-head">
@@ -72,13 +86,37 @@ export function shellHtml(lang: Lang): string {
     </div>
     <p class="ferry-sub">${S.subtitle[lang]}</p>
     <button id="take" class="btn-primary">${S.take[lang]}</button>
+    <div class="ferry-target">
+      <label for="target">${S.continueIn[lang]}</label>
+      <select id="target">${PLATFORMS.map((p) => `<option value="${p.id}">${p.name[lang]}</option>`).join('')}</select>
+      <button id="opengo" class="btn-secondary">${S.openAndContinue[lang]}</button>
+    </div>
     <button id="cont" class="btn-secondary">${S.cont[lang]}</button>
     <div class="ferry-exports">
       <button id="exp" class="btn-secondary">${S.exp[lang]}</button>
       <button id="expnr" class="btn-secondary">${S.expnr[lang]}</button>
     </div>
     <pre id="out" class="ferry-out"></pre>
+    <div id="recent" class="ferry-recent"></div>
   </div>`;
+}
+
+function esc(t: string): string {
+  return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/** The recent-captures list; the first entry is the current one. Empty string when there is nothing. */
+export function recentHtml(list: HistoryEntry[], currentId: string | null, lang: Lang): string {
+  if (list.length === 0) return '';
+  const name = (id: string) => PLATFORMS.find((p) => p.id === id)?.name[lang] ?? id;
+  const rows = list
+    .map((e) => {
+      const title = e.title ? esc(e.title.length > 28 ? e.title.slice(0, 27) + '…' : e.title) : esc(name(e.platform));
+      const cur = e.id === currentId ? ` <span class="cur">· ${S.current[lang]}</span>` : '';
+      return `<button class="btn-secondary" data-id="${esc(e.id)}">${title}<br><span class="meta">${esc(name(e.platform))} · ${e.messageCount} ${S.msgs[lang]}</span>${cur}</button>`;
+    })
+    .join('');
+  return `<h2>${S.recent[lang]}</h2>${rows}`;
 }
 
 export function fmtSize(bytes: number): string {

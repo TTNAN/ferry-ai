@@ -10,6 +10,8 @@ import * as doubao from '@ferry/adapter-doubao';
 import * as yuanbao from '@ferry/adapter-yuanbao';
 import * as gemini from '@ferry/adapter-gemini';
 import { S, langFrom, type Lang } from '../lib/strings';
+import { MATCH_PATTERNS, API_CAPABLE } from '../lib/platforms';
+import { saveCapture } from '../lib/history';
 
 async function getLang(): Promise<Lang> {
   const { ferryLang } = await browser.storage.local.get('ferryLang');
@@ -25,13 +27,7 @@ interface Adapter {
 
 const adapters = [chatgpt, claude, grok, deepseek, kimi, doubao, yuanbao, gemini] as unknown as Adapter[];
 
-const MATCH_PATTERNS = [
-  'https://chatgpt.com/*', 'https://claude.ai/*', 'https://grok.com/*',
-  'https://chat.deepseek.com/*', 'https://www.deepseek.com/*',
-  'https://kimi.com/*', 'https://www.kimi.com/*', 'https://kimi.moonshot.cn/*',
-  'https://www.doubao.com/*', 'https://doubao.com/*',
-  'https://yuanbao.tencent.com/*', 'https://gemini.google.com/*',
-];
+
 
 export default defineContentScript({
   matches: MATCH_PATTERNS,
@@ -138,10 +134,11 @@ async function takeAway() {
       // Never store or hand over an empty archive: a 0-message capture means the read failed.
       return { ok: false, error: S.zeroCaptured[await getLang()] };
     }
-    await browser.storage.local.set({ ferryConversation: conv });
+    // Current conversation plus a short history, so a new capture no longer discards the last one.
+    await saveCapture(browser.storage.local as never, conv);
     // chatgpt/claude use the platform's internal API; grok/deepseek/kimi try it first with DOM fallback;
     // doubao/yuanbao/gemini are DOM-scrape only and cannot see branches or tool calls.
-    const apiCapable = ['chatgpt', 'claude', 'grok', 'deepseek', 'kimi'].includes(adapter.id);
+    const apiCapable = API_CAPABLE.includes(adapter.id);
     const report = buildPreservationReport(conv, { branchCapable: apiCapable, toolCallsCapable: apiCapable });
     return { ok: true, manifest: conv.manifest, branchCount: conv.branches.length, platform: adapter.id, rawIncluded: conv.raw !== undefined, archiveBytes: createZip(buildArchiveEntries(conv)).length, warnings: lastCaptureWarnings.length ? lastCaptureWarnings : undefined, report: { fields: report.fields, totals: report.totals, messages: report.messages } };
   } catch (e) {
@@ -179,10 +176,10 @@ async function continueHere() {
   const adapter = adapters.find((a) => a.matches(url));
   if (!adapter) return { ok: false, error: 'unsupported site' };
   const { ferryConversation } = await browser.storage.local.get('ferryConversation');
-  if (!ferryConversation) return { ok: false, error: S.noStoredContent[await getLang()] };
+  if (!ferryConversation) return { ok: false, fatal: true, error: S.noStoredContent[await getLang()] };
   const conv = ferryConversation as Conversation;
   if (!conv.messages || conv.messages.length === 0) {
-    return { ok: false, error: S.storedEmpty[await getLang()] };
+    return { ok: false, fatal: true, error: S.storedEmpty[await getLang()] };
   }
   const listInputs = () =>
     Array.from(document.querySelectorAll<HTMLInputElement>('input[type="file"]')).map(

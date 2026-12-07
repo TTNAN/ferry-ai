@@ -6,6 +6,8 @@
  * Pure module: no wxt/browser import, so tests and the screenshot harness
  * can bundle it standalone.
  */
+import { supportedNames } from './platforms';
+
 export type Lang = 'zh' | 'en';
 
 export function langFrom(ui: string | undefined, stored: unknown): Lang {
@@ -23,10 +25,20 @@ export const S = {
   expnr: { zh: '导出(不含 raw 层)', en: 'Export without raw' },
   /** The toggle shows the language it switches TO. */
   toggle: { zh: 'EN', en: '中文' },
-  supportedNames: {
-    zh: 'ChatGPT、Claude、Grok、DeepSeek、Kimi、豆包、元宝、Gemini',
-    en: 'ChatGPT, Claude, Grok, DeepSeek, Kimi, Doubao, Yuanbao, Gemini',
+  supportedNames: { zh: supportedNames('zh'), en: supportedNames('en') },
+  continueIn: { zh: '去这里继续:', en: 'Go to:' },
+  openAndContinue: { zh: '打开并继续', en: 'Open & continue' },
+  opening: {
+    zh: '正在打开目标平台,页面加载好后 Ferry 会把存档和引导语放进输入框。回到那个标签页检查后自己点发送。',
+    en: 'Opening the target. Once it loads, Ferry places the archive and prompt in the composer. Check it in that tab and send yourself.',
   },
+  lastContinueOk: { zh: '上次"打开并继续"已完成:', en: 'Last "Open and continue" finished:' },
+  lastContinueFail: { zh: '上次"打开并继续"没成功:', en: 'Last "Open and continue" did not finish:' },
+  recent: { zh: '最近带走的对话', en: 'Recent captures' },
+  recentPicked: { zh: '已切换到这段对话,继续和导出都会用它。', en: 'Switched to this capture. Continue and Export now use it.' },
+  recentGone: { zh: '这段对话的存档已被清理,请重新带走。', en: 'That capture was cleared. Take the chat again.' },
+  current: { zh: '当前', en: 'current' },
+  msgs: { zh: '条消息', en: 'msgs' },
   unsupportedTake: {
     zh: '这个站点不支持带走。目前支持:',
     en: 'Take-away is not supported on this site. Supported: ',
