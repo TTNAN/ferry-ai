@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/TTNAN/ferry-ai/releases"><img src="https://img.shields.io/github/v/release/TTNAN/ferry-ai?include_prereleases&label=下载&color=1f3a6e" alt="Release"></a>
+  <a href="https://github.com/TTNAN/ferry-ai/releases"><img src="https://img.shields.io/github/v/release/TTNAN/ferry-ai?include_prereleases&label=%E4%B8%8B%E8%BD%BD&color=1f3a6e" alt="Release"></a>
   <img src="https://img.shields.io/badge/Chrome-MV3-0f766e" alt="Chrome MV3">
   <img src="https://img.shields.io/badge/隐私-纯本地-5fe3c0" alt="Local-only">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-6b7280" alt="GPL-3.0"></a>
