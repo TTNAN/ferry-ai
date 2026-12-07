@@ -117,7 +117,8 @@ function bind() {
       setOut(out, `${S.failedPrefix[lang]}${r?.error ?? S.unknownError[lang]}`);
       return;
     }
-    if (r.formatUsed === 'paste') setOut(out, S.pasteDone[lang]);
+    if (r.uploadFailed) setOut(out, S.uploadFailedPaste[lang]);
+    else if (r.formatUsed === 'paste') setOut(out, S.pasteDone[lang]);
     else if (r.formatUsed === 'transcript-md' || r.formatUsed === 'transcript-txt') setOut(out, S.transcriptDone[lang]);
     else setOut(out, S.archiveReady[lang]);
   };
@@ -183,7 +184,9 @@ async function showLastContinue() {
   const r = last.result ?? {};
   setOut(
     document.getElementById('out')!,
-    r.ok ? `${S.lastContinueOk[lang]} ${name}` : `${S.lastContinueFail[lang]} ${name} - ${r.error ?? S.unknownError[lang]}`
+    r.ok
+      ? `${S.lastContinueOk[lang]} ${name}${r.uploadFailed ? `\n${S.uploadFailedPaste[lang]}` : ''}`
+      : `${S.lastContinueFail[lang]} ${name} - ${r.error ?? S.unknownError[lang]}`
   );
 }
 

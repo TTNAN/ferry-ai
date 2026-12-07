@@ -107,6 +107,10 @@ export const S = {
     zh: '该站没有可用的文件上传,已把引导语和对话全文直接放进输入框,请检查后自己点发送。',
     en: 'No usable upload here: prompt and full transcript were placed in the composer. Review and send yourself.',
   },
+  uploadFailedPaste: {
+    zh: '目标站拒收了附件(常见于未登录),已改为把引导语和对话全文放进输入框;失败的附件可以删掉,检查后自己点发送。',
+    en: 'The site rejected the attachment (often when signed out): prompt and full transcript were placed in the composer instead. Remove the failed file, review and send yourself.',
+  },
   transcriptDone: {
     zh: '该站不收 zip,已改用单文件对话记录(.md/.txt,不含 raw 层)+引导语,请检查后自己点发送。',
     en: 'This site rejects zip: a single-file transcript (no raw layer) plus the prompt are ready. Review and send yourself.',

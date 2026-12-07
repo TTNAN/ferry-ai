@@ -11,6 +11,8 @@ export interface ContinueResult {
   archiveUploaded?: boolean;
   promptPlaced?: boolean;
   formatUsed?: string;
+  /** A file was handed over and the site rejected it: retrying would attach it again. */
+  uploadFailed?: boolean;
   /** Retrying cannot help (nothing captured yet, empty archive). */
   fatal?: boolean;
 }
@@ -29,7 +31,7 @@ export async function continueRetry(
       if (r) {
         last = r;
         const nothingPlaced = !r.ok && !r.archiveUploaded && !r.promptPlaced;
-        if (r.fatal || !nothingPlaced) return r;
+        if (r.fatal || r.uploadFailed || !nothingPlaced) return r;
       }
     } catch (e) {
       last = { ok: false, error: String(e) };
