@@ -230,6 +230,7 @@ async function continueHere() {
             return true;
           } catch { return false; }
         },
+        verifyUpload: (filename) => waitForUploadOutcome(filename),
         pastePrompt: async (text) => {
           try {
             return await pasteIntoComposer(text, location.hostname);
@@ -242,6 +243,35 @@ async function continueHere() {
   } catch (e) {
     return { ok: false, error: String(e) };
   }
+}
+
+const UPLOAD_FAILED = /upload failed|failed to upload|couldn'?t upload|unable to upload|上传失败|无法上传|上传出错|登录后(才能|即可)?上传|请先登录/i;
+
+/**
+ * Sites accept the file input change, then upload in the background and mark
+ * the attachment chip as failed when they refuse it (Kimi guests see
+ * "Upload failed"). Watch the chip for a few seconds; no failure sign = accepted.
+ */
+async function waitForUploadOutcome(filename: string, timeoutMs = 8000): Promise<boolean> {
+  const stem = filename.slice(0, Math.min(12, filename.length));
+  const failedNow = (): boolean => {
+    const chips = Array.from(document.querySelectorAll<HTMLElement>('body *')).filter(
+      (el) => el.children.length === 0 && (el.textContent ?? '').includes(stem)
+    );
+    for (const chip of chips) {
+      let cur: HTMLElement | null = chip;
+      for (let i = 0; i < 4 && cur; i++, cur = cur.parentElement) {
+        if (UPLOAD_FAILED.test(cur.innerText ?? '')) return true;
+      }
+    }
+    return false;
+  };
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    if (failedNow()) return false;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return !failedNow();
 }
 
 /**

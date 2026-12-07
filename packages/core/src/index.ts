@@ -193,13 +193,21 @@ export async function buildConversation(opts: {
 export interface InjectHooks {
   uploadArchive?: (filename: string, bytes: Uint8Array) => Promise<boolean>;
   pastePrompt?: (text: string) => Promise<boolean>;
+  /**
+   * After a file is handed to the page, check whether the site accepted it.
+   * false = the site showed an upload failure (e.g. guest users cannot upload);
+   * Ferry then places the full transcript inline instead of reporting success.
+   */
+  verifyUpload?: (filename: string) => Promise<boolean>;
 }
 
 export interface InjectReport {
   ok: boolean;
   /** Which payload was handed over: the zip archive or a transcript file. */
-  formatUsed: 'zip' | 'transcript-md' | 'transcript-txt';
+  formatUsed: 'zip' | 'transcript-md' | 'transcript-txt' | 'paste';
   archiveUploaded: boolean;
+  /** The file was handed over but the site rejected it (or no upload input took it); the transcript went inline. */
+  uploadFailed?: boolean;
   promptPlaced: boolean;
   deliveredMessages: number;
   undeliverableAttachments: string[];
@@ -231,7 +239,16 @@ export async function injectArchive(conv: Conversation, hooks: InjectHooks, form
     bytes = new TextEncoder().encode(buildTranscript(conv));
     prompt = buildHandoffPrompt(conv, 'transcript', filename, lang);
   }
-  const archiveUploaded = hooks.uploadArchive ? await hooks.uploadArchive(filename, bytes) : false;
+  const undeliverableAttachments = conv.messages.flatMap((m) => m.attachments).filter((a) => !a.archivePath).map((a) => a.filename);
+  let archiveUploaded = hooks.uploadArchive ? await hooks.uploadArchive(filename, bytes) : false;
+  if (archiveUploaded && hooks.verifyUpload) archiveUploaded = await hooks.verifyUpload(filename);
+  if (!archiveUploaded) {
+    // The file never reached the target AI: never report success with a prompt
+    // that points at a missing attachment. Put the whole transcript inline.
+    const text = `${buildHandoffPrompt(conv, 'inline', undefined, lang)}\n\n${buildTranscript(conv)}`;
+    const placed = hooks.pastePrompt ? await hooks.pastePrompt(text) : false;
+    return { ok: placed, formatUsed: 'paste', archiveUploaded: false, uploadFailed: true, promptPlaced: placed, deliveredMessages: conv.manifest.messageCount, undeliverableAttachments };
+  }
   const promptPlaced = hooks.pastePrompt ? await hooks.pastePrompt(prompt) : false;
   return {
     ok: archiveUploaded && promptPlaced,
@@ -239,7 +256,7 @@ export async function injectArchive(conv: Conversation, hooks: InjectHooks, form
     archiveUploaded,
     promptPlaced,
     deliveredMessages: conv.manifest.messageCount,
-    undeliverableAttachments: conv.messages.flatMap((m) => m.attachments).filter((a) => !a.archivePath).map((a) => a.filename),
+    undeliverableAttachments,
   };
 }
 

@@ -83,3 +83,10 @@ test('continueRetry gives up after the attempt budget', async () => {
   assert.equal(n, 4);
   assert.equal(r.ok, false);
 });
+
+test('continueRetry does not retry after the site rejected an upload', async () => {
+  let n = 0;
+  const r = await continueRetry({ send: async () => { n++; return { ok: false, uploadFailed: true, archiveUploaded: false, promptPlaced: false }; }, sleep: noSleep });
+  assert.equal(n, 1);
+  assert.equal(r.uploadFailed, true);
+});

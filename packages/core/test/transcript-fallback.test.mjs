@@ -104,3 +104,32 @@ test('buildHandoffPrompt lang: en keeps one short Chinese line, zh keeps one sho
   assert.match(bi, /Please read the archive/);
   assert.match(bi, /请阅读存档/);
 });
+
+test('rejected upload falls back to the inline transcript, never a false success', async () => {
+  const pasted = [];
+  const r = await injectArchive(conv, {
+    uploadArchive: async () => true,
+    verifyUpload: async () => false,
+    pastePrompt: async (t) => { pasted.push(t); return true; },
+  });
+  assert.equal(r.archiveUploaded, false);
+  assert.equal(r.uploadFailed, true);
+  assert.equal(r.formatUsed, 'paste');
+  assert.equal(r.ok, true);
+  assert.equal(pasted.length, 1);
+  assert.match(pasted[0], /^Below is a complete transcript/);
+  assert.match(pasted[0], /## 2\. Assistant/);
+});
+
+test('accepted upload keeps the archive prompt', async () => {
+  const pasted = [];
+  const r = await injectArchive(conv, {
+    uploadArchive: async () => true,
+    verifyUpload: async () => true,
+    pastePrompt: async (t) => { pasted.push(t); return true; },
+  });
+  assert.equal(r.formatUsed, 'zip');
+  assert.equal(r.archiveUploaded, true);
+  assert.ok(!r.uploadFailed);
+  assert.match(pasted[0], /c1\.aictx\.zip/);
+});
