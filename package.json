@@ -10,7 +10,7 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "npm run build -w packages",
+    "build": "npm run build -w packages/core && npm run build -w packages",
     "typecheck": "npm run typecheck -w packages",
     "test": "npm run build && npm run build:ext-test && node --test packages/*/test/*.test.mjs apps/extension/test/*.test.mjs",
     "build:harness": "esbuild tools/harness/entry.ts --bundle --format=iife --outfile=tools/harness/ferry-harness.js",
