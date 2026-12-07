@@ -1,0 +1,23 @@
+name: release
+# Publishing a GitHub release builds the Chrome zip and attaches it.
+on:
+  release:
+    types: [published]
+permissions:
+  contents: write
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run zip:extension
+      - name: Attach the Chrome zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" apps/extension/.output/*-chrome.zip --clobber
