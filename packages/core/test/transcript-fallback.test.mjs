@@ -80,6 +80,17 @@ test('injectArchive default stays the zip path', async () => {
   assert.equal(uploaded[0], 'c1.aictx.zip');
 });
 
+test('injectArchive leaves the raw layer out unless asked', async () => {
+  const withRaw = { ...conv, raw: { secretField: 'only-in-raw' } };
+  const has = (bytes) => new TextDecoder().decode(bytes).includes('raw/source.json');
+  let sent;
+  await injectArchive(withRaw, { uploadArchive: async (_n, b) => { sent = b; return true; }, pastePrompt: async () => true });
+  assert.equal(has(sent), false, 'default inject strips raw');
+  await injectArchive(withRaw, { uploadArchive: async (_n, b) => { sent = b; return true; }, pastePrompt: async () => true }, 'zip', 'bi', true);
+  assert.equal(has(sent), true, 'includeRaw keeps it');
+  assert.ok(withRaw.raw, 'caller object untouched');
+});
+
 test('buildHandoffPrompt lang: en keeps one short Chinese line, zh keeps one short English line', async () => {
   const { buildConversation } = await import('../dist/index.js');
   const conv = await buildConversation({ sourcePlatform: 'kimi', conversationId: 'c9', messages: [{ role: 'user', content: 'q' }] });

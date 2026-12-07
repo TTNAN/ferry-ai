@@ -1,7 +1,7 @@
 {
   "name": "ferry-ai",
   "private": true,
-  "version": "0.0.1",
+  "version": "0.0.9",
   "description": "Ferry - Take this chat to another AI. Lossless, verifiable, local-first conversation transfer.",
   "license": "GPL-3.0-only",
   "type": "module",
@@ -10,11 +10,14 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "npm run build -w packages/core -w packages/adapter-chatgpt -w packages/adapter-claude -w packages/adapter-grok -w packages/adapter-deepseek -w packages/adapter-kimi -w packages/adapter-doubao -w packages/adapter-yuanbao -w packages/adapter-gemini",
-    "typecheck": "npm run typecheck -w packages/core -w packages/adapter-chatgpt -w packages/adapter-claude -w packages/adapter-grok -w packages/adapter-deepseek -w packages/adapter-kimi -w packages/adapter-doubao -w packages/adapter-yuanbao -w packages/adapter-gemini",
-    "test": "npm run build && esbuild apps/extension/lib/strings.ts --bundle --format=esm --outfile=apps/extension/lib/.test-strings.mjs && esbuild apps/extension/lib/popup-view.ts --bundle --format=esm --outfile=apps/extension/lib/.test-popup-view.mjs && node --test packages/core/test/core.test.mjs packages/adapter-chatgpt/test/extract.test.mjs packages/adapter-claude/test/extract-inject.test.mjs packages/adapter-grok/test/grok.test.mjs packages/adapter-deepseek/test/deepseek.test.mjs packages/adapter-kimi/test/kimi.test.mjs packages/adapter-doubao/test/doubao.test.mjs packages/adapter-yuanbao/test/yuanbao.test.mjs packages/adapter-gemini/test/gemini.test.mjs packages/core/test/preservation.test.mjs packages/core/test/pick-file-input.test.mjs packages/core/test/scroll-collect.test.mjs packages/core/test/transcript-fallback.test.mjs apps/extension/test/i18n.test.mjs",
+    "build": "npm run build -w packages/core && npm run build -w packages",
+    "typecheck": "npm run typecheck -w packages",
+    "test": "npm run build && npm run build:ext-test && node --test packages/*/test/*.test.mjs apps/extension/test/*.test.mjs",
     "build:harness": "esbuild tools/harness/entry.ts --bundle --format=iife --outfile=tools/harness/ferry-harness.js",
-    "pretypecheck": "npm run build"
+    "pretypecheck": "npm run build",
+    "build:ext-test": "esbuild apps/extension/lib/*.ts --bundle --format=esm --outdir=apps/extension/test/.bundles --out-extension:.js=.mjs --log-level=warning",
+    "build:extension": "npm run build && npm run build -w apps/extension",
+    "zip:extension": "npm run build && npm run zip -w apps/extension"
   },
   "devDependencies": {
     "typescript": "^5.6.0",

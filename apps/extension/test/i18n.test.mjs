@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { S, langFrom, fieldLabel, detailLabel } from '../lib/.test-strings.mjs';
-import { shellHtml, receiptLines } from '../lib/.test-popup-view.mjs';
+import { S, langFrom, fieldLabel, detailLabel } from './.bundles/strings.mjs';
+import { shellHtml, receiptLines } from './.bundles/popup-view.mjs';
 
 test('langFrom: stored choice wins, else browser UI language', () => {
   assert.equal(langFrom('en-US', 'zh'), 'zh');
@@ -63,7 +63,7 @@ test('fieldLabel/detailLabel translate known report tokens', () => {
 });
 
 test('renderOutHtml escapes HTML and wraps digit runs in number spans', async () => {
-  const { renderOutHtml } = await import('../lib/.test-popup-view.mjs');
+  const { renderOutHtml } = await import('./.bundles/popup-view.mjs');
   const html = renderOutHtml('保留 15 / 丢失 0 <b>x</b>');
   assert.ok(html.includes('<span class="num">15</span>'));
   assert.ok(html.includes('<span class="num">0</span>'));
