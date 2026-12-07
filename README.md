@@ -8,7 +8,7 @@ You're mid-conversation with ChatGPT and the answers aren't cutting it. Ferry pa
 
 1. **Take away.** On any supported AI chat page, click the Ferry icon in your browser toolbar, then "Take this chat". Ferry reads the conversation through the platform's own web API (the same one the page uses), in your browser, on your login. Nothing is uploaded anywhere.
 2. **Check.** Ferry shows a per-field receipt: "42 messages, 3 attachments, 2 branches; 51 fields preserved, 0 converted, 2 lost - and here is exactly what was lost." The verification is a real round-trip check plus a preserved/converted/lost report per field, not a vibes-based claim.
-3. **Continue.** Pick a target and click "Open and continue". Ferry opens a new chat there and places your conversation as a structured archive attachment plus a short handoff prompt in the composer; you check it and press send. Already on the target page? "Continue here" does the same in the current tab.
+3. **Continue.** Pick a target and click "Open & continue". Ferry opens a new chat there and places your conversation as a structured archive attachment plus a short handoff prompt in the composer; you check it and press send. Already on the target page? "Continue here" does the same in the current tab.
 4. **Pick up an earlier one.** Ferry keeps your last 10 captures in the popup, so taking a new chat does not throw away the previous one.
 
 Bringing long-term memory (custom instructions, saved memories) along is planned, not built yet.
