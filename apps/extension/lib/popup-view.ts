@@ -70,11 +70,13 @@ function logo(id: string, cls = 'logo'): string {
 
 // ---------------------------------------------------------------- receipt model
 
-export interface ReceiptRow { chip: 'converted' | 'raw' | 'missing' | 'unseen' | 'lost'; label: string; right: string }
+export interface ReceiptRow { chip: 'converted' | 'raw' | 'lost' | 'kept'; label: string; right: string }
 
 export interface ReceiptModel {
-  totals: { preserved: number; converted: number; rawRetained: number; missing: number; lost: number; all: number };
-  /** Share of observable fields Ferry carried (preserved, converted or kept in raw). */
+  /** Only what the source actually had. Fields the platform never shows (timestamps, branches, tool calls on
+   *  some sites) are not Ferry's to carry, so they are left out of the receipt entirely. */
+  totals: { preserved: number; converted: number; rawRetained: number; lost: number; all: number };
+  /** Share of the source's fields Ferry carried (preserved, converted or kept in raw). */
   percent: number;
   rows: ReceiptRow[];
 }
@@ -82,22 +84,17 @@ export interface ReceiptModel {
 export function receiptModel(r: any, lang: Lang): ReceiptModel | null {
   if (!r?.report) return null;
   const t = r.report.totals;
-  const missing = (t.notProvided ?? 0) + (t.unobservable ?? 0);
-  const all = t.preserved + t.converted + (t.rawRetained ?? 0) + missing + t.lost;
-  const observable = all - missing;
-  const percent = observable > 0 ? Math.floor(((observable - t.lost) / observable) * 100) : 100;
+  const all = t.preserved + t.converted + (t.rawRetained ?? 0) + t.lost;
+  const percent = all > 0 ? Math.floor(((all - t.lost) / all) * 100) : 100;
   const fields = [...r.report.fields, ...r.report.messages.flatMap((m: any) => m.fields)];
   const rows: ReceiptRow[] = [];
   const det = (f: any) => (f.detail ? detailLabel(f.detail, lang) : '');
   for (const f of fields.filter((x: any) => x.status === 'lost')) rows.push({ chip: 'lost', label: fieldLabel(f.field, lang), right: det(f) });
   for (const f of fields.filter((x: any) => x.status === 'converted')) rows.push({ chip: 'converted', label: fieldLabel(f.field, lang), right: det(f) });
   for (const f of fields.filter((x: any) => x.status === 'raw-retained')) rows.push({ chip: 'raw', label: fieldLabel(f.field, lang), right: det(f) });
-  // "Not provided" repeats per message: collapse per field.
-  const np = new Map<string, number>();
-  for (const f of fields.filter((x: any) => x.status === 'not-provided')) np.set(f.field, (np.get(f.field) ?? 0) + 1);
-  for (const [field, n] of np) rows.push({ chip: 'missing', label: fieldLabel(field, lang), right: n > 1 || field === 'timestamp' ? S.nMessages[lang](n) : '' });
-  for (const f of fields.filter((x: any) => x.status === 'unobservable')) rows.push({ chip: 'unseen', label: fieldLabel(f.field, lang), right: det(f) });
-  return { totals: { preserved: t.preserved, converted: t.converted, rawRetained: t.rawRetained ?? 0, missing, lost: t.lost, all }, percent, rows };
+  // Files that travel inside the archive: list them, so "take only" shows what is packed.
+  for (const f of fields.filter((x: any) => x.status === 'preserved' && String(x.field).startsWith('attachment:'))) rows.push({ chip: 'kept', label: fieldLabel(f.field, lang), right: f.detail ? detailLabel(f.detail, lang) : '' });
+  return { totals: { preserved: t.preserved, converted: t.converted, rawRetained: t.rawRetained ?? 0, lost: t.lost, all }, percent, rows };
 }
 
 // ---------------------------------------------------------------- pieces
@@ -244,8 +241,9 @@ function receipt(s: PopupState): string {
   const title = r?.manifest?.title ?? s.current?.title ?? S.untitled[L];
   const tokens = s.current?.approxTokens ?? 0;
   const partial = Boolean(r?.warnings?.length);
+  const lost = m?.totals.lost ?? 0;
   const head = `<div class="ok-hd">${ring(m?.percent ?? 100, (m?.totals.lost ?? 0) === 0, L, partial)}
-    <div class="grow"><h3>${partial ? `${S.capturedPartial[L]}<span class="okc warn">${I.warn}</span>` : `${S.verified[L]}<span class="okc">${I.check}</span>`}</h3>
+    <div class="grow"><h3>${partial ? `${S.capturedPartial[L]}<span class="okc warn">${I.warn}</span>` : lost ? `${S.capturedLost[L](lost)}<span class="okc warn">${I.warn}</span>` : `${S.verified[L]}<span class="okc">${I.check}</span>`}</h3>
     <p class="tt">${esc(title)}</p>
     <p>${esc(pname(r?.platform ?? '', L))}${tokens ? ` · ${S.tokensMeta[L](fmtTokens(tokens, L))}` : ''}</p></div></div>`;
   const stats = `<div class="stats">
@@ -257,23 +255,23 @@ function receipt(s: PopupState): string {
   if (m) {
     const t = m.totals;
     const segs = [
-      [t.preserved, 'var(--ok)'], [t.converted, 'var(--info)'], [t.rawRetained, 'var(--violet)'], [t.missing, 'var(--muted)'], [t.lost, 'var(--bad)'],
+      [t.preserved, 'var(--ok)'], [t.converted, 'var(--info)'], [t.rawRetained, 'var(--violet)'], [t.lost, 'var(--bad)'],
     ].filter(([n]) => (n as number) > 0).map(([n, c]) => `<i style="flex:${n};background:${c}"></i>`).join('');
     const lg = (n: number, c: string, label: string, always = false) =>
       n > 0 || always ? `<span><i style="background:${c}"></i>${label} <b>${n}</b></span>` : '';
     const chipCls: Record<ReceiptRow['chip'], [string, string]> = {
-      converted: ['c-info', S.chipConverted[L]], raw: ['c-violet', S.chipRaw[L]], missing: ['c-m', S.chipMissing[L]],
-      unseen: ['c-m', S.chipUnseen[L]], lost: ['c-bad', S.chipLost[L]],
+      converted: ['c-info', S.chipConverted[L]], raw: ['c-violet', S.chipRaw[L]], kept: ['c-ok', S.chipKept[L]], lost: ['c-bad', S.chipLost[L]],
     };
     const shown = m.rows.slice(0, 5);
     const rows = shown.length
       ? `<div class="det">${shown.map((x) => `<div class="ln"><span class="chip ${chipCls[x.chip][0]}">${chipCls[x.chip][1]}</span><span class="grow ell">${esc(x.label)}</span><span class="n">${esc(x.right)}</span></div>`).join('')}${
           m.rows.length > shown.length ? `<div class="ln more">${S.moreItems[L](m.rows.length - shown.length)}</div>` : ''}</div>`
-      : `<div class="note n-ok">${I.check}<span>${S.allPreserved[L]}</span></div>`;
+      : '';
+    const allOk = m.rows.every((x) => x.chip === 'kept') ? `<div class="note n-ok">${I.check}<span>${S.allPreserved[L]}</span></div>` : '';
     body = `<div class="lbl">${S.receipt[L]}<span class="r">${S.itemsTotal[L](t.all)}</span></div>
       <div class="bar">${segs}</div>
-      <div class="legend">${lg(t.preserved, 'var(--ok)', S.lgPreserved[L])}${lg(t.converted, 'var(--info)', S.lgConverted[L])}${lg(t.rawRetained, 'var(--violet)', S.lgRaw[L])}${lg(t.missing, 'var(--muted)', S.lgMissing[L])}${lg(t.lost, 'var(--bad)', S.lgLost[L], true)}</div>
-      ${rows}`;
+      <div class="legend">${lg(t.preserved, 'var(--ok)', S.lgPreserved[L])}${lg(t.converted, 'var(--info)', S.lgConverted[L])}${lg(t.rawRetained, 'var(--violet)', S.lgRaw[L])}${lg(t.lost, 'var(--bad)', S.lgLost[L], true)}</div>
+      ${rows}${allOk}`;
   }
   const warns = r?.warnings?.length ? `<div class="note n-warn">${I.warn}<span>${S.warningsHeader[L]}<br>${r.warnings.map((w: string) => esc(w)).join('<br>')}</span></div>` : '';
   const long = tokens > LONG_CHAT_TOKENS ? `<div class="note n-warn">${I.warn}<span>${S.longNote[L](fmtTokens(tokens, L))}</span></div>` : '';
@@ -411,6 +409,7 @@ html,body{margin:0;padding:0;background:transparent}
 .det .more{color:var(--tx3);justify-content:center}
 .chip{font-size:10px;font-weight:650;padding:2px 7px;border-radius:6px;white-space:nowrap;flex:none}
 .c-info{color:var(--info);background:color-mix(in srgb,var(--info) 14%,transparent)}
+.c-ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
 .c-violet{color:var(--violet);background:color-mix(in srgb,var(--violet) 15%,transparent)}
 .c-bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
 .c-m{color:var(--tx2);background:var(--panel2)}

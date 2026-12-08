@@ -21,6 +21,21 @@ interface Ferry {
   id?: string;
 }
 
+/** A generated file served from another domain (host permission): the bytes as base64, or null. */
+async function fetchBytes(url: string): Promise<{ b64: string; type: string } | null> {
+  try {
+    const res = await fetch(url, { credentials: 'include' });
+    if (!res.ok) return null;
+    const buf = new Uint8Array(await res.arrayBuffer());
+    if (!buf.length || buf.length > 20 * 1024 * 1024) return null;
+    let bin = '';
+    for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    return { b64: btoa(bin), type: res.headers.get('content-type') ?? '' };
+  } catch {
+    return null;
+  }
+}
+
 async function getLang(): Promise<Lang> {
   const { ferryLang } = await browser.storage.local.get('ferryLang');
   return langFrom(browser.i18n?.getUILanguage?.(), ferryLang);
@@ -31,6 +46,9 @@ export default defineBackground(() => {
     if (msg?.type === 'ferry:open-and-continue' && typeof msg.platform === 'string') {
       void openAndContinue(msg.ferry as Ferry);
       return Promise.resolve({ ok: true });
+    }
+    if (msg?.type === 'ferry:fetch-bytes' && typeof msg.url === 'string' && /^https:\/\/[^/]*(googleusercontent\.com|usercontent\.google\.com)\//.test(msg.url)) {
+      return fetchBytes(msg.url);
     }
     return undefined;
   });

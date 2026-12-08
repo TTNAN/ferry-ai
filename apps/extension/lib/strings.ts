@@ -67,6 +67,7 @@ export const S = {
   someLoss: { zh: '有丢失', en: 'some loss' },
   maybeIncomplete: { zh: '可能不全', en: 'may be partial' },
   capturedPartial: { zh: '已捕获，可能不完整', en: 'Captured, may be partial' },
+  capturedLost: { zh: (n: number) => `已捕获，${n} 项没带上`, en: (n: number) => `Captured, ${n} not carried` },
   statMsgs: { zh: '消息', en: 'Messages' },
   statAtt: { zh: '附件', en: 'Files' },
   statBranches: { zh: '分支', en: 'Branches' },
@@ -80,6 +81,7 @@ export const S = {
   lgLost: { zh: 'Ferry 丢失', en: 'Lost by Ferry' },
   chipConverted: { zh: '转换', en: 'Converted' },
   chipRaw: { zh: '原始层', en: 'Raw' },
+  chipKept: { zh: '已带上', en: 'Packed' },
   chipMissing: { zh: '未提供', en: 'Missing' },
   chipUnseen: { zh: '看不到', en: 'Unseen' },
   chipLost: { zh: '丢失', en: 'Lost' },
@@ -169,7 +171,7 @@ const DETAIL_ZH: Record<string, string> = {
   'empty message body': '消息正文为空',
   'source did not provide a timestamp': '来源没有提供时间戳',
   'source did not provide a title': '来源没有提供标题',
-  'bytes could not be fetched; reference kept': '文件内容没拿到，保留了引用',
+  'bytes could not be fetched; reference kept': '下载不了，只记了名字',
   'this adapter cannot see branches; the source may have some': '这个适配器看不到分支，来源可能有',
   'this adapter cannot capture tool calls or reasoning': '这个适配器抓不到工具调用或思考过程',
   'none present in source': '来源里本来就没有',
@@ -187,6 +189,18 @@ export function detailLabel(detail: string, lang: Lang): string {
 }
 
 /** One sentence for the outcome of a Continue (popup notice and overlay footer). */
+/** One line on what travelled: messages, files, and what did not make it. */
+export function carrySummary(messages: number, attachments: number, notCarried: string[], partial: boolean, lang: Lang): string {
+  const carried = attachments - notCarried.length;
+  const names = notCarried.slice(0, 3).join(lang === 'zh' ? '、' : ', ') + (notCarried.length > 3 ? (lang === 'zh' ? ` 等 ${notCarried.length} 个` : ` and ${notCarried.length - 3} more`) : '');
+  if (lang === 'zh') {
+    const head = `带了 ${messages} 条消息${attachments ? `、${carried}/${attachments} 个附件` : ''}。`;
+    return head + (notCarried.length ? `没带上：${names}。` : partial ? '读取可能不完整，建议回原页核对。' : '没有丢失。');
+  }
+  const head = `Carried ${messages} messages${attachments ? ` and ${carried}/${attachments} attachments` : ''}.`;
+  return head + (notCarried.length ? ` Not carried: ${names}.` : partial ? ' The read may be incomplete; check the original page.' : ' Nothing lost.');
+}
+
 export function continueOutcome(r: { ok?: boolean; uploadFailed?: boolean; formatUsed?: string; error?: string } | undefined, lang: Lang): string {
   if (!r) return S.targetNoResponse[lang];
   if (r.uploadFailed) return S.uploadFailedPaste[lang];

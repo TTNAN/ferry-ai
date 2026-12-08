@@ -86,14 +86,15 @@ site - only Gemini and Kimi have had guest-mode live runs; the rest wait on logg
 | Grok | internal API (best-effort) + DOM fallback, keeps raw on the API path | archive + prompt | fixture-tested; live untested |
 | DeepSeek | internal API (best-effort) + DOM fallback, keeps raw on the API path | archive + prompt | fixture-tested; live untested |
 | Kimi | internal API (best-effort) + DOM fallback, keeps raw on the API path | archive + prompt | inject live-tested in guest mode (falls back to inline text when the upload is rejected); capture needs login, untested |
-| Doubao | DOM scrape only, no branches/attachments | archive + prompt | fixture-tested; live untested |
-| Yuanbao | DOM scrape only, no branches/attachments | archive + prompt | extract verified in guest mode; inject live untested |
-| Gemini | DOM scrape only, no branches/attachments | archive + prompt | capture live-tested in guest mode (Gemini → Kimi end to end); inject live untested |
+| Doubao | DOM scrape only, no branches; page images/files packed into the archive | archive + prompt | fixture-tested; live untested |
+| Yuanbao | DOM scrape only, no branches; page images/files packed into the archive | archive + prompt | extract verified in guest mode; inject live untested |
+| Gemini | DOM scrape only, no branches; images and generated files (zip, pdf…) packed into the archive | archive + prompt | capture live-tested in guest mode (Gemini → Kimi end to end); inject live untested |
 | Meta Muse / Hark | official export route | memory injection | v2, not built |
 
 ## Honest limits
 
 - **Web injection is reference material, not real history.** No web AI lets a third party import a conversation as genuine chat turns. Ferry hands the target a complete, verifiable archive of your conversation; the model treats it as context, not memory. True turn-for-turn replay is only possible through API clients, which is a later, separate mode.
+- **Attachments travel when they can, and say so when they can't.** Images and generated files on the page (such as a zip Gemini made) are downloaded into the archive's attachments/ folder; anything expired or unreadable is marked "not carried" on the receipt and named in the prompt to the target AI. The Firefox build cannot yet read file cards that have no direct link.
 - **Muse and Hark are different beasts.** They are persistent-memory agents, not per-conversation chats. Their official exports are account-wide and their terms bar automated scraping, so Ferry's path there is: official export, local parsing, you pick what travels. No exceptions.
 - **Platforms change without notice.** Adapters can break when a site updates. The adapter test harness exists so the community catches this fast.
 

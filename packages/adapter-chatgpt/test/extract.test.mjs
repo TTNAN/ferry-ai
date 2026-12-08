@@ -144,3 +144,11 @@ test('unknown content types get a disclosed placeholder, not an empty message', 
   assert.match(conv.messages[1].content, /raw/);
   assert.match(conv.messages[1].conversionNote, /非普通文本|non-text/);
 });
+
+test('fileIdOf finds the file id in every attachment reference form', async () => {
+  const { fileIdOf } = await import('../dist/index.js');
+  assert.equal(fileIdOf('file-service://file-AbC123'), 'file-AbC123');
+  assert.equal(fileIdOf('sediment://file_00000000abcd'), 'file_00000000abcd');
+  assert.equal(fileIdOf('file-XYZ'), 'file-XYZ');
+  assert.equal(fileIdOf('notes.txt'), null);
+});
