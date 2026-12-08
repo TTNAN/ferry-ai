@@ -35,6 +35,9 @@ export interface AttachmentRef {
   /** Where the page serves the file, when known (image src, download link).
    *  The extension uses it to fetch the bytes at capture time. */
   url?: string;
+  /** Why the bytes cannot be carried, when the source itself says so (e.g. the
+   *  platform removed the file). Shown in the receipt instead of the generic note. */
+  missingReason?: string;
 }
 
 export interface Message {

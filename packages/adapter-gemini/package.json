@@ -1,7 +1,7 @@
 {
   "name": "@ferry/adapter-gemini",
   "version": "0.0.1",
-  "description": "Ferry adapter for Gemini (gemini.google.com). UNTESTED: DOM-scrape only.",
+  "description": "Ferry adapter for Gemini (gemini.google.com): history RPC (hNvQHb), DOM-scrape fallback.",
   "license": "GPL-3.0-only",
   "type": "module",
   "main": "dist/index.js",

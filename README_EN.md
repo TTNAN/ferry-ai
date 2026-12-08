@@ -88,7 +88,7 @@ site - only Gemini and Kimi have had guest-mode live runs; the rest wait on logg
 | Kimi | internal API (best-effort) + DOM fallback, keeps raw on the API path | archive + prompt | inject live-tested in guest mode (falls back to inline text when the upload is rejected); capture needs login, untested |
 | Doubao | DOM scrape only, no branches; page images/files packed into the archive | archive + prompt | fixture-tested; live untested |
 | Yuanbao | DOM scrape only, no branches; page images/files packed into the archive | archive + prompt | extract verified in guest mode; inject live untested |
-| Gemini | DOM scrape only, no branches; images and generated files (zip, pdf…) packed into the archive | archive + prompt | capture live-tested in guest mode (Gemini → Kimi end to end); inject live untested |
+| Gemini | signed in: Gemini's own history RPC (batchexecute hNvQHb) for every message and the download link of each uploaded/generated file; DOM scrape as fallback; one visible branch | archive + prompt | capture live-tested in guest mode (Gemini → Kimi end to end); history RPC built from public notes and recorded data, logged-in live test pending; inject live untested |
 | Meta Muse / Hark | official export route | memory injection | v2, not built |
 
 ## Honest limits

@@ -296,11 +296,14 @@ function base64ToBytes(b64: string): Uint8Array {
 }
 
 /** The bytes behind a URL the page shows: a direct read first, then (for images) a CORS redraw. */
-async function readUrl(src: string): Promise<{ bytes: Uint8Array; type: string } | null> {
+async function readUrl(src: string, filename = ''): Promise<{ bytes: Uint8Array; type: string } | null> {
+  // A sign-in page answered in place of the file (an expired session or a redirect): not the file.
+  const signInPage = (type: string) => /^text\/html\b/i.test(type) && !/\.html?$/i.test(filename);
   for (const init of [{ credentials: 'include' }, { credentials: 'omit' }] as RequestInit[]) {
     try {
       const res = await fetch(src, init);
       if (!res.ok) continue;
+      if (signInPage(res.headers.get('content-type') ?? '')) continue;
       const blob = await res.blob();
       if (!blob.size || blob.size > FILE_LIMIT) return null;
       return { bytes: new Uint8Array(await blob.arrayBuffer()), type: blob.type };
@@ -312,7 +315,7 @@ async function readUrl(src: string): Promise<{ bytes: Uint8Array; type: string }
   if (/^https:/.test(src)) {
     try {
       const r = (await browser.runtime.sendMessage({ type: 'ferry:fetch-bytes', url: src })) as { b64: string; type: string } | null;
-      if (r?.b64) return { bytes: base64ToBytes(r.b64), type: r.type };
+      if (r?.b64 && !signInPage(r.type)) return { bytes: base64ToBytes(r.b64), type: r.type };
     } catch {
       /* no permission for that host */
     }
@@ -391,7 +394,7 @@ async function attachFiles(conv: Conversation, adapter: Adapter) {
         if (card && !card.isConnected) card = undefined;
         let url = a.url ?? (/^(https?:|blob:)/.test(a.id) ? a.id : undefined);
         if (!url && !card && adapter.resolveAttachmentUrl) url = (await adapter.resolveAttachmentUrl(a, fetch.bind(window))) ?? undefined;
-        got = card ? await readFileCard(card) : url ? await readUrl(url) : null;
+        got = card ? await readFileCard(card) : url ? await readUrl(url, a.filename) : null;
       } catch {
         got = null;
       }
@@ -434,9 +437,12 @@ async function takeAwayInner() {
     await saveCapture(browser.storage.local as never, conv, undefined, approxTokens);
     await browser.storage.local.set({ ferryCaptureNote: { id: conv.manifest.conversationId, partial: lastCaptureWarnings.length > 0 } });
     // chatgpt/claude use the platform's internal API; grok/deepseek/kimi try it first with DOM fallback;
-    // doubao/yuanbao/gemini are DOM-scrape only and cannot see branches or tool calls.
+    // doubao/yuanbao are DOM-scrape only and cannot see branches or tool calls; gemini reads its
+    // history RPC first (falls back to the page) and does not capture tool calls / thoughts.
     const apiCapable = API_CAPABLE.includes(adapter.id);
-    const report = buildPreservationReport(conv, { branchCapable: apiCapable, toolCallsCapable: apiCapable });
+    // Gemini read through its history RPC sees the one branch Gemini keeps (Redo replaces the answer).
+    const geminiApi = adapter.id === 'gemini' && gemini.lastExtractMethod === 'api';
+    const report = buildPreservationReport(conv, { branchCapable: apiCapable || geminiApi, toolCallsCapable: apiCapable });
     return { ok: true, manifest: conv.manifest, branchCount: conv.branches.length, platform: adapter.id, approxTokens, rawIncluded: conv.raw !== undefined, archiveBytes: createZip(buildArchiveEntries(conv)).length, warnings: lastCaptureWarnings.length ? lastCaptureWarnings : undefined, report: { fields: report.fields, totals: report.totals, messages: report.messages } };
   } catch (e) {
     return { ok: false, error: String(e) };
