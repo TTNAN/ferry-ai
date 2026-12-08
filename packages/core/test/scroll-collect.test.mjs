@@ -78,3 +78,22 @@ test('captureWarnings honors lang', () => {
   assert.match(en[0], /3 user vs 1 assistant/);
   assert.doesNotMatch(en[0], /数量对不上/);
 });
+
+test('a container that will not scroll stops early instead of running to the deadline', async () => {
+  const rows = mk(8);
+  let t = 0;
+  const hooks = {
+    snapshot: () => rows,
+    metrics: () => ({ top: 0, height: 2000, view: 600 }),
+    scrollTo() {},
+    sleep: async (ms) => { t += ms; },
+  };
+  const r = await collectFullHistory(hooks, { settleMs: 350, now: () => t });
+  assert.equal(r.truncatedByTime, false);
+  assert.ok(t < 10_000, `took ${t}ms of simulated time`);
+  assert.equal(r.messages.length, 8);
+  assert.equal(r.reachedBottom, false);
+  const w = captureWarnings(r.messages, r, 'zh');
+  assert.ok(w.some((x) => x.includes('最底部')));
+  assert.ok(!w.some((x) => x.includes('超时')));
+});

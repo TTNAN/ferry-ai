@@ -91,13 +91,23 @@ test('receiptModel: percent ignores fields the source never had, rows collapse r
 
 test('receipt view: single language, warnings and raw note shown', () => {
   const zh = renderPopup(baseState('zh', { view: 'receipt', receipt: sampleReceipt }));
-  assert.match(zh, /已捕获并校验/);
+  // Warnings present: the header and ring must not claim a clean, complete capture.
+  assert.match(zh, /已捕获，可能不完整/);
+  assert.match(zh, /可能不全/);
+  assert.doesNotMatch(zh, /已捕获并校验|无丢失/);
   assert.match(zh, /这次读取可能不完整/);
   assert.match(zh, /存档含平台原始响应/);
   assert.doesNotMatch(zh, /Captured/);
   const en = renderPopup(baseState('en', { view: 'receipt', receipt: sampleReceipt }));
-  assert.match(en, /Captured &amp; verified|Captured & verified/);
+  assert.match(en, /Captured, may be partial/);
   assert.doesNotMatch(en, /已捕获/);
+  const clean = renderPopup(baseState('zh', { view: 'receipt', receipt: { ...sampleReceipt, warnings: undefined } }));
+  assert.match(clean, /已捕获并校验/);
+});
+
+test('the source platform tile is marked unavailable as a target', () => {
+  const html = renderPopup(baseState('zh', { view: 'receipt', receipt: sampleReceipt, page: { platform: 'gemini', title: 't' }, current: { id: 'a', title: 't', platform: 'gemini', messageCount: 8, approxTokens: 10 } }));
+  assert.match(html, /class="tg self"[^>]*data-id="gemini"[^>]*aria-disabled="true"/);
 });
 
 test('receipt view: long chats get a heads-up', () => {

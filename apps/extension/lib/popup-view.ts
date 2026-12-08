@@ -143,8 +143,8 @@ function grid(s: PopupState): string {
   const L = s.lang;
   return `<div class="grid" role="radiogroup">${PLATFORMS.map((p) => {
     const on = p.id === s.target;
-    const self = s.page?.platform === p.id;
-    return `<button class="tg${on ? ' on' : ''}${self ? ' self' : ''}" data-act="target" data-id="${p.id}" role="radio" aria-checked="${on}">
+    const self = (s.view === 'receipt' ? s.current?.platform ?? s.page?.platform : s.page?.platform) === p.id;
+    return `<button class="tg${on ? ' on' : ''}${self ? ' self' : ''}" data-act="target" data-id="${p.id}" role="radio" aria-checked="${on}"${self ? ' aria-disabled="true"' : ''}>
       ${logo(p.id)}<span>${esc(p.name[L])}</span></button>`;
   }).join('')}</div>`;
 }
@@ -226,15 +226,15 @@ function home(s: PopupState): string {
     ${recent(s)}`;
 }
 
-function ring(pct: number, ok: boolean, lang: Lang): string {
+function ring(pct: number, ok: boolean, lang: Lang, partial = false): string {
   const C = 2 * Math.PI * 24;
   const off = C * (1 - pct / 100);
   return `<div class="ring"><svg width="60" height="60" viewBox="0 0 58 58" aria-hidden="true">
     <defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--acc)"/><stop offset="1" stop-color="var(--acc2)"/></linearGradient></defs>
     <circle cx="29" cy="29" r="24" fill="none" stroke="var(--panel2)" stroke-width="6"/>
-    <circle cx="29" cy="29" r="24" fill="none" stroke="${ok ? 'url(#rg)' : 'var(--warn)'}" stroke-width="6" stroke-linecap="round"
+    <circle cx="29" cy="29" r="24" fill="none" stroke="${ok && !partial ? 'url(#rg)' : 'var(--warn)'}" stroke-width="6" stroke-linecap="round"
       stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" transform="rotate(-90 29 29)"/></svg>
-    <div class="v"><b>${pct}%</b><small>${ok ? S.noLoss[lang] : S.someLoss[lang]}</small></div></div>`;
+    <div class="v"><b>${partial ? "?" : `${pct}%`}</b><small>${partial ? S.maybeIncomplete[lang] : ok ? S.noLoss[lang] : S.someLoss[lang]}</small></div></div>`;
 }
 
 function receipt(s: PopupState): string {
@@ -243,8 +243,9 @@ function receipt(s: PopupState): string {
   const m = receiptModel(r, L);
   const title = r?.manifest?.title ?? s.current?.title ?? S.untitled[L];
   const tokens = s.current?.approxTokens ?? 0;
-  const head = `<div class="ok-hd">${ring(m?.percent ?? 100, (m?.totals.lost ?? 0) === 0, L)}
-    <div class="grow"><h3>${S.verified[L]}<span class="okc">${I.check}</span></h3>
+  const partial = Boolean(r?.warnings?.length);
+  const head = `<div class="ok-hd">${ring(m?.percent ?? 100, (m?.totals.lost ?? 0) === 0, L, partial)}
+    <div class="grow"><h3>${partial ? `${S.capturedPartial[L]}<span class="okc warn">${I.warn}</span>` : `${S.verified[L]}<span class="okc">${I.check}</span>`}</h3>
     <p class="tt">${esc(title)}</p>
     <p>${esc(pname(r?.platform ?? '', L))}${tokens ? ` · ${S.tokensMeta[L](fmtTokens(tokens, L))}` : ''}</p></div></div>`;
   const stats = `<div class="stats">
@@ -339,7 +340,7 @@ html,body{margin:0;padding:0;background:transparent}
 .tg .logo{width:28px;height:28px;border-radius:8px}
 .tg.on{color:var(--tx)!important;font-weight:600;border:1.5px solid transparent!important;background:linear-gradient(var(--bg2),var(--bg2)) padding-box,linear-gradient(135deg,var(--acc),var(--acc2)) border-box!important;box-shadow:0 8px 20px -10px color-mix(in srgb,var(--acc) 70%,transparent)}
 .tg.on::after{content:"";position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--acc)}
-.tg.self:not(.on){opacity:.45}
+.tg.self:not(.on){opacity:.45;cursor:not-allowed}
 .cta{margin-top:14px;width:100%;height:46px;border-radius:13px;display:flex!important;align-items:center;justify-content:center;gap:9px;font-weight:700;font-size:14px;color:var(--onacc)!important;background:linear-gradient(110deg,var(--acc) 0%,var(--acc2) 100%)!important;box-shadow:var(--glow);position:relative;overflow:hidden;transition:filter .15s ease,transform .1s ease}
 .cta::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.26),transparent 55%);pointer-events:none}
 .cta:hover:not(:disabled){filter:brightness(1.06)}
@@ -389,7 +390,7 @@ html,body{margin:0;padding:0;background:transparent}
 .ring .v b{font-size:12.5px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
 .ring .v small{font-size:9px;font-weight:600;color:var(--tx3)}
 .ok-hd h3{margin:0;font-size:15px;font-weight:650;display:flex;align-items:center;gap:6px}
-.okc{color:var(--ok);display:flex}
+.okc{color:var(--ok);display:flex}.okc.warn{color:var(--warn)}
 .ok-hd p.tt{color:var(--tx);font-weight:550;margin-top:3px}
 .ok-hd p{margin:1px 0 0;font-size:11.5px;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px}

@@ -65,6 +65,8 @@ export const S = {
   verified: { zh: '已捕获并校验', en: 'Captured & verified' },
   noLoss: { zh: '无丢失', en: 'no loss' },
   someLoss: { zh: '有丢失', en: 'some loss' },
+  maybeIncomplete: { zh: '可能不全', en: 'may be partial' },
+  capturedPartial: { zh: '已捕获，可能不完整', en: 'Captured, may be partial' },
   statMsgs: { zh: '消息', en: 'Messages' },
   statAtt: { zh: '附件', en: 'Files' },
   statBranches: { zh: '分支', en: 'Branches' },
