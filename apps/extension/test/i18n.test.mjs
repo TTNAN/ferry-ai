@@ -78,15 +78,20 @@ const sampleReceipt = {
   warnings: ['没能滚到对话最顶部,更早的消息可能没读到'],
 };
 
-test('receiptModel: percent ignores fields the source never had, rows collapse repeats', () => {
+test('receiptModel: fields the source never had are left out entirely', () => {
   const m = receiptModel(sampleReceipt, 'zh');
   assert.equal(m.percent, 100);
-  assert.equal(m.totals.missing, 10);
-  const ts = m.rows.find((r) => r.label === '时间戳');
-  assert.equal(ts.right, '2 条消息');
+  assert.equal(m.totals.all, 10);
+  assert.equal(m.rows.find((r) => r.label === '时间戳'), undefined);
+  assert.ok(m.rows.every((r) => r.chip !== 'missing' && r.chip !== 'unseen'));
   assert.equal(m.rows[0].chip, 'converted');
+  const zh = renderPopup(baseState('zh', { view: 'receipt', receipt: sampleReceipt }));
+  assert.doesNotMatch(zh, /来源未提供|看不到|未提供/);
   const lossy = receiptModel({ ...sampleReceipt, report: { ...sampleReceipt.report, totals: { ...sampleReceipt.report.totals, lost: 5 } } }, 'en');
   assert.ok(lossy.percent < 100);
+  const lostView = renderPopup(baseState('zh', { view: 'receipt', receipt: { ...sampleReceipt, warnings: undefined, report: { ...sampleReceipt.report, totals: { ...sampleReceipt.report.totals, lost: 1 } } } }));
+  assert.match(lostView, /已捕获，1 项没带上/);
+  assert.doesNotMatch(lostView, /已捕获并校验/);
 });
 
 test('receipt view: single language, warnings and raw note shown', () => {

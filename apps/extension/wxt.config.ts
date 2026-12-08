@@ -20,7 +20,8 @@ export default defineConfig({
     },
     description: 'Pack up the current AI chat and continue it in another AI. Local only, no accounts, no telemetry.',
     permissions: ['activeTab', 'tabs', 'storage', 'unlimitedStorage', 'contextMenus'],
-    host_permissions: [],
+    // Only where AI sites serve generated files from another domain, so Ferry can carry them.
+    host_permissions: ['https://*.googleusercontent.com/*', 'https://*.usercontent.google.com/*'],
     commands: {
       'ferry-go': {
         suggested_key: { default: 'Alt+Shift+F', mac: 'Alt+Shift+F' },

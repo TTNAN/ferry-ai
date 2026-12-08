@@ -32,6 +32,9 @@ export interface AttachmentRef {
    *  recorded but its content could not be fetched. Never silently dropped. */
   archivePath?: string;
   checksumSha256?: string;
+  /** Where the page serves the file, when known (image src, download link).
+   *  The extension uses it to fetch the bytes at capture time. */
+  url?: string;
 }
 
 export interface Message {
@@ -89,6 +92,10 @@ export interface Conversation {
    *  raw is the guarantee that nothing is silently lost. Archived as
    *  raw/source.json. */
   raw?: unknown;
+  /** Attachment files captured from the page, base64 by their archivePath
+   *  (kept as text so the conversation survives JSON storage). Archived as
+   *  attachments/<file>. */
+  files?: Record<string, string>;
 }
 
 export interface VerifyReport {
@@ -133,8 +140,12 @@ export function verifyAgainstManifest(conv: Conversation): VerifyReport {
 
 /** Stable SHA-256 over a message's content, used for round-trip diffs. */
 export async function hashContent(content: string): Promise<string> {
-  const data = new TextEncoder().encode(content);
-  const digest = await crypto.subtle.digest('SHA-256', data);
+  return hashBytes(new TextEncoder().encode(content));
+}
+
+/** SHA-256 hex of raw bytes (attachment files). */
+export async function hashBytes(data: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', data as unknown as ArrayBuffer);
   return Array.from(new Uint8Array(digest))
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
@@ -191,7 +202,12 @@ export async function buildConversation(opts: {
 }
 
 export interface InjectHooks {
-  uploadArchive?: (filename: string, bytes: Uint8Array) => Promise<boolean>;
+  /**
+   * Hand the file to the page. With a transcript, `extras` are the captured
+   * attachment files: upload them alongside when the site takes several files,
+   * and return the names that went (true alone means none of them did).
+   */
+  uploadArchive?: (filename: string, bytes: Uint8Array, extras?: Array<{ name: string; bytes: Uint8Array; type: string }>) => Promise<boolean | { ok: boolean; extras: string[] }>;
   pastePrompt?: (text: string) => Promise<boolean>;
   /**
    * After a file is handed to the page, check whether the site accepted it.
@@ -229,25 +245,34 @@ export async function injectArchive(conv: Conversation, hooks: InjectHooks, form
   let filename: string;
   let bytes: Uint8Array;
   let prompt: string;
+  const all = conv.messages.flatMap((m) => m.attachments);
+  let extras: Array<{ name: string; bytes: Uint8Array; type: string }> = [];
   if (format === 'zip') {
     filename = `${conv.manifest.conversationId}.aictx.zip`;
     bytes = createZip(buildArchiveEntries(conv));
-    prompt = buildHandoffPrompt(conv, 'archive', filename, lang);
   } else {
     const ext = format === 'transcript-txt' ? '.txt' : '.md';
     filename = `${conv.manifest.conversationId}.transcript${ext}`;
     bytes = new TextEncoder().encode(buildTranscript(conv));
-    prompt = buildHandoffPrompt(conv, 'transcript', filename, lang);
+    // The site will not take the zip: offer the captured files on their own, next to the transcript.
+    extras = all
+      .filter((a) => a.archivePath && conv.files?.[a.archivePath])
+      .map((a) => ({ name: a.filename, bytes: base64ToBytes(conv.files![a.archivePath!]), type: a.mimeType }));
   }
-  const undeliverableAttachments = conv.messages.flatMap((m) => m.attachments).filter((a) => !a.archivePath).map((a) => a.filename);
-  let archiveUploaded = hooks.uploadArchive ? await hooks.uploadArchive(filename, bytes) : false;
+  const up = hooks.uploadArchive ? await hooks.uploadArchive(filename, bytes, extras.length ? extras : undefined) : false;
+  let archiveUploaded = typeof up === 'boolean' ? up : up.ok;
+  const sentAlongside = typeof up === 'object' && up.ok ? up.extras : [];
+  // A zip carries every captured file; a transcript carries those uploaded alongside; a paste carries names alone.
+  const delivered = (a: AttachmentRef) => (format === 'zip' ? Boolean(a.archivePath) : sentAlongside.includes(a.filename));
+  const undeliverableAttachments = all.filter((a) => !delivered(a)).map((a) => a.filename);
+  prompt = format === 'zip' ? buildHandoffPrompt(conv, 'archive', filename, lang) : buildHandoffPrompt(conv, 'transcript', filename, lang, sentAlongside);
   if (archiveUploaded && hooks.verifyUpload) archiveUploaded = await hooks.verifyUpload(filename);
   if (!archiveUploaded) {
     // The file never reached the target AI: never report success with a prompt
     // that points at a missing attachment. Put the whole transcript inline.
     const text = `${buildHandoffPrompt(conv, 'inline', undefined, lang)}\n\n${buildTranscript(conv)}`;
     const placed = hooks.pastePrompt ? await hooks.pastePrompt(text) : false;
-    return { ok: placed, formatUsed: 'paste', archiveUploaded: false, uploadFailed: true, promptPlaced: placed, deliveredMessages: conv.manifest.messageCount, undeliverableAttachments };
+    return { ok: placed, formatUsed: 'paste', archiveUploaded: false, uploadFailed: true, promptPlaced: placed, deliveredMessages: conv.manifest.messageCount, undeliverableAttachments: conv.messages.flatMap((m) => m.attachments).map((a) => a.filename) };
   }
   const promptPlaced = hooks.pastePrompt ? await hooks.pastePrompt(prompt) : false;
   return {
@@ -263,6 +288,9 @@ export async function injectArchive(conv: Conversation, hooks: InjectHooks, form
 export interface DomSelectors {
   user: string;
   assistant: string;
+  /** Element that holds a whole turn (text plus file cards), when the text
+   *  selectors match only part of it. Attachments are looked for there. */
+  turn?: string;
 }
 
 export interface ExtractContext {
@@ -270,4 +298,24 @@ export interface ExtractContext {
   fetchFn?: typeof fetch;
   /** In-page DOM scrape hook (extension content script supplies this). */
   domScrape?: (selectors: DomSelectors) => SimpleMessageInput[] | Promise<SimpleMessageInput[]>;
+}
+
+/** Base64 <-> bytes, for attachment files kept inside a stored conversation. */
+export function bytesToBase64(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+export function base64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** Recount the manifest after attachments gained or lost their files. */
+export function refreshAttachmentCounts(conv: Conversation): void {
+  const all = conv.messages.flatMap((m) => m.attachments);
+  conv.manifest.attachmentCount = all.length;
+  conv.manifest.missingAttachmentCount = all.filter((a) => !a.archivePath).length;
 }

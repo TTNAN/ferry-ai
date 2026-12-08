@@ -310,6 +310,7 @@ export async function extract(ctx: AdapterContext): Promise<Conversation> {
   if (!sessionRes.ok) throw new Error(`adapter-chatgpt: /api/auth/session returned ${sessionRes.status} (logged in?)`);
   const session = (await sessionRes.json()) as { accessToken?: string };
   if (!session.accessToken) throw new Error('adapter-chatgpt: no accessToken in session (logged in?)');
+  lastSession = { token: session.accessToken, conversationId: idFromUrl };
   const res = await fetchFn(`/backend-api/conversation/${idFromUrl}`, {
     credentials: 'include',
     headers: { accept: 'application/json', authorization: `Bearer ${session.accessToken}` },
@@ -320,6 +321,43 @@ export async function extract(ctx: AdapterContext): Promise<Conversation> {
   conv.raw = raw; // keep the platform's original payload; mapping may not know every field
   conv.manifest.exportedAt = new Date().toISOString();
   return conv;
+}
+
+let lastSession: { token: string; conversationId: string } | null = null;
+
+/** The file id inside an attachment reference: "file-service://file-abc", "sediment://file_abc" or a bare "file-abc". */
+export function fileIdOf(ref: string): string | null {
+  const tail = ref.includes('://') ? ref.slice(ref.indexOf('://') + 3) : ref;
+  const m = tail.match(/^(file[-_][A-Za-z0-9_-]+)$/);
+  return m ? m[1] : null;
+}
+
+/**
+ * Where to download an attachment the conversation only names: ask the files
+ * API (with the session from the last extract) for its signed download URL.
+ */
+export async function resolveAttachmentUrl(a: AttachmentRef, fetchFn: typeof fetch = globalThis.fetch): Promise<string | null> {
+  const fileId = fileIdOf(a.id);
+  if (!fileId || !lastSession) return null;
+  const headers = { accept: 'application/json', authorization: `Bearer ${lastSession.token}` };
+  const paths = [
+    `/backend-api/files/download/${fileId}?conversation_id=${encodeURIComponent(lastSession.conversationId)}&inline=false`,
+    `/backend-api/files/${fileId}/download`,
+  ];
+  for (const path of paths) {
+    try {
+      const res = await fetchFn(path, { credentials: 'include', headers });
+      if (!res.ok) continue;
+      const j = (await res.json()) as { download_url?: string; file_name?: string; status?: string };
+      if (j.download_url) {
+        if (j.file_name && !a.filename.includes('.')) a.filename = j.file_name;
+        return new URL(j.download_url, 'https://chatgpt.com').href;
+      }
+    } catch {
+      /* try the next endpoint */
+    }
+  }
+  return null;
 }
 
 export async function inject(_conv: Conversation, _ctx: AdapterContext): Promise<InjectReport> {

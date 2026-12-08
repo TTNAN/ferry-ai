@@ -2,7 +2,8 @@
 
 export interface ArchiveEntry {
   path: string;
-  content: string;
+  /** Text (written as UTF-8) or raw bytes, e.g. an attachment's file. */
+  content: string | Uint8Array;
 }
 
 const CRC_TABLE = (() => {
@@ -21,7 +22,7 @@ function crc32(data: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-/** Build a deterministic store-only zip from text entries. */
+/** Build a deterministic store-only zip from text or binary entries. */
 export function createZip(entries: ArchiveEntry[]): Uint8Array {
   const enc = new TextEncoder();
   const chunks: Uint8Array[] = [];
@@ -31,7 +32,7 @@ export function createZip(entries: ArchiveEntry[]): Uint8Array {
   const u32 = (v: number) => new Uint8Array([v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >>> 24) & 0xff]);
   for (const e of entries) {
     const name = enc.encode(e.path);
-    const data = enc.encode(e.content);
+    const data = typeof e.content === 'string' ? enc.encode(e.content) : e.content;
     const crc = crc32(data);
     const local = [u32(0x04034b50), u16(20), u16(0x0800), u16(0), u16(0), u16(0), u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0), name];
     const headSize = local.reduce((s, c) => s + c.length, 0);

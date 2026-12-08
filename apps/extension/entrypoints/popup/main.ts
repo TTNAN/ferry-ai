@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { buildHandoffPrompt, buildTranscript, buildArchiveEntries, createZip, type Conversation } from '@ferry/core';
-import { S, langFrom, continueOutcome } from '../../lib/strings';
+import { S, langFrom, continueOutcome, carrySummary } from '../../lib/strings';
 import { renderPopup, POPUP_CSS, type PopupState, type NoticeKind } from '../../lib/popup-view';
 import { platformById, platformByUrl, cleanTitle, DEFAULT_TARGET } from '../../lib/platforms';
 import { readHistory, selectCapture, removeCapture, clearHistory, markFerried } from '../../lib/history';
@@ -173,7 +173,9 @@ const actions: Record<string, (el: HTMLElement) => void | Promise<void>> = {
     const r = await sendToTab({ type: 'ferry:continue' });
     if (r?.ok && state.current && state.page) await markFerried(kv, state.current.id, state.page.platform);
     await refreshStored();
-    say(r?.ok ? 'ok' : r?.uploadFailed ? 'warn' : 'err', continueOutcome(r, state.lang));
+    const conv = await loadStored();
+    const carried = r?.promptPlaced && conv ? `\n${carrySummary(conv.manifest.messageCount, conv.messages.flatMap((m) => m.attachments).length, r.undeliverableAttachments ?? [], false, state.lang)}` : '';
+    say(r?.ok ? 'ok' : r?.uploadFailed ? 'warn' : 'err', continueOutcome(r, state.lang) + carried);
   },
   menu() {
     state.menuOpen = !state.menuOpen;

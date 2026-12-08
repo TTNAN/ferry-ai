@@ -63,3 +63,24 @@ test('handoff prompt is bilingual and honest in both languages', async () => {
   assert.ok(!prompt.includes('shared conversation history'));
   assert.ok(!prompt.includes('共同的对话历史'));
 });
+
+test('attachment files travel inside the archive as bytes', async () => {
+  const { bytesToBase64, base64ToBytes, refreshAttachmentCounts } = await import('../dist/index.js');
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 255, 128, 7]);
+  const conv = await buildConversation({
+    sourcePlatform: 'yuanbao',
+    conversationId: 'c1',
+    messages: [{ role: 'assistant', content: 'here', attachments: [{ id: 'https://x/a.png', filename: 'a.png', mimeType: 'image/png', byteSize: 8, archivePath: 'attachments/001-a.png' }] }],
+  });
+  conv.files = { 'attachments/001-a.png': bytesToBase64(png) };
+  refreshAttachmentCounts(conv);
+  assert.equal(conv.manifest.missingAttachmentCount, 0);
+  assert.deepEqual(Array.from(base64ToBytes(bytesToBase64(png))), Array.from(png));
+  const entries = buildArchiveEntries(conv);
+  const f = entries.find((e) => e.path === 'attachments/001-a.png');
+  assert.ok(f && f.content instanceof Uint8Array);
+  const zip = createZip(entries);
+  // The raw bytes appear verbatim in the store-only zip.
+  const hay = Buffer.from(zip);
+  assert.ok(hay.includes(Buffer.from(png)));
+});

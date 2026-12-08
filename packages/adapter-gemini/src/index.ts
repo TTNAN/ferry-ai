@@ -26,6 +26,8 @@ export function conversationIdFromUrl(url: string): string | null {
 export const domSelectors: DomSelectors = {
   user: 'user-query .query-text-line, .query-text-line',
   assistant: '.model-response-text, [data-test-id="assistant-message"]',
+  // Generated files (zip, pdf…) and uploads render as cards beside the text, inside the turn element.
+  turn: 'model-response, user-query, dual-model-response',
 };
 
 /**
@@ -44,7 +46,10 @@ export function joinUserLines(raw: SimpleMessageInput[]): SimpleMessageInput[] {
     const half = run.length / 2;
     if (run.length > 1 && run.length % 2 === 0 && run.slice(0, half).every((m, k) => m.content === run[half + k].content)) run = run.slice(0, half);
     run = run.filter((m, k) => k === 0 || m.content !== run[k - 1].content);
-    out.push({ ...run[0], content: run.map((m) => m.content).join('\n'), attachments: run.flatMap((m) => m.attachments ?? []) });
+    // Every line of one prompt sees the same turn's attachments: keep each once.
+    const seen = new Set<string>();
+    const attachments = run.flatMap((m) => m.attachments ?? []).filter((a) => !seen.has(a.id) && (seen.add(a.id), true));
+    out.push({ ...run[0], content: run.map((m) => m.content).join('\n'), attachments });
     i = j;
   }
   return out;

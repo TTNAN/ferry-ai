@@ -68,3 +68,22 @@ test('inject() reports failure when hooks are absent', async () => {
   assert.equal(report.ok, false);
   assert.equal(report.archiveUploaded, false);
 });
+
+test('pasted documents travel as files; uploaded files keep their download link', async () => {
+  const conv = await mapClaudeConversation({
+    uuid: 'c-files',
+    name: 'files',
+    chat_messages: [
+      { uuid: 'u1', sender: 'human', text: 'see attached', parent_message_uuid: null,
+        attachments: [{ id: 'a1', file_name: 'notes.md', file_type: 'text/markdown', file_size: 11, extracted_content: '# my notes\n' }],
+        files: [{ uuid: 'f1', file_name: 'shot.png', file_kind: 'image', preview_url: '/api/org/files/f1/preview' }] },
+      { uuid: 'a2', sender: 'assistant', text: 'got it', parent_message_uuid: 'u1' },
+    ],
+  });
+  const [md, png] = conv.messages[0].attachments;
+  assert.equal(md.archivePath, 'attachments/001-notes.md');
+  assert.equal(Buffer.from(conv.files[md.archivePath], 'base64').toString(), '# my notes\n');
+  assert.equal(png.archivePath, undefined);
+  assert.equal(png.url, '/api/org/files/f1/preview');
+  assert.equal(conv.manifest.missingAttachmentCount, 1);
+});

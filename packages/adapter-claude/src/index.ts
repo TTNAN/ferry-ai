@@ -16,6 +16,8 @@
  */
 import {
   hashContent,
+  hashBytes,
+  bytesToBase64,
   type AttachmentRef,
   type Branch,
   type Conversation,
@@ -47,8 +49,8 @@ interface RawMessage {
   content?: RawBlock[];
   created_at?: string | null;
   parent_message_uuid?: string | null;
-  attachments?: Array<{ id?: string; file_name?: string; file_type?: string; file_size?: number }>;
-  files?: Array<{ uuid?: string; file_name?: string }>;
+  attachments?: Array<{ id?: string; file_name?: string; file_type?: string; file_size?: number; extracted_content?: string }>;
+  files?: Array<{ uuid?: string; file_name?: string; file_kind?: string; preview_url?: string; thumbnail_url?: string; document_asset?: { url?: string } }>;
 }
 interface RawConversation {
   uuid?: string;
@@ -66,17 +68,28 @@ function roleOf(sender?: string): Message['role'] {
   return 'assistant';
 }
 
-async function mapMessage(raw: RawMessage): Promise<Message> {
+async function mapMessage(raw: RawMessage, files: Record<string, string> = {}): Promise<Message> {
   let content = raw.text ?? '';
   if (!content && raw.content) {
     content = raw.content.filter((b) => b.type === 'text' && b.text).map((b) => b.text as string).join('\n');
   }
   const attachments: AttachmentRef[] = [];
   for (const a of raw.attachments ?? []) {
-    attachments.push({ id: a.id ?? a.file_name ?? 'unknown', filename: a.file_name ?? 'attachment', mimeType: a.file_type ?? 'application/octet-stream', byteSize: a.file_size ?? null });
+    const ref: AttachmentRef = { id: a.id ?? a.file_name ?? 'unknown', filename: a.file_name ?? 'attachment', mimeType: a.file_type ?? 'application/octet-stream', byteSize: a.file_size ?? null };
+    // Pasted or uploaded documents come with their text already extracted: carry that text as the file.
+    if (typeof a.extracted_content === 'string' && a.extracted_content.length > 0) {
+      const bytes = new TextEncoder().encode(a.extracted_content);
+      const name = /\.[A-Za-z0-9]+$/.test(ref.filename) ? ref.filename : `${ref.filename}.txt`;
+      ref.archivePath = `attachments/${String(Object.keys(files).length + 1).padStart(3, '0')}-${name.replace(/[\\/:*?"<>|]+/g, '_')}`;
+      ref.byteSize = bytes.length;
+      ref.checksumSha256 = await hashBytes(bytes);
+      files[ref.archivePath] = bytesToBase64(bytes);
+    }
+    attachments.push(ref);
   }
   for (const f of raw.files ?? []) {
-    attachments.push({ id: f.uuid ?? f.file_name ?? 'unknown', filename: f.file_name ?? 'file', mimeType: 'application/octet-stream', byteSize: null });
+    const url = f.preview_url ?? f.document_asset?.url ?? f.thumbnail_url;
+    attachments.push({ id: f.uuid ?? f.file_name ?? 'unknown', filename: f.file_name ?? 'file', mimeType: f.file_kind === 'image' ? 'image/*' : 'application/octet-stream', byteSize: null, ...(url ? { url } : {}) });
   }
   return {
     id: raw.uuid,
@@ -105,8 +118,9 @@ export async function mapClaudeConversation(raw: RawConversation): Promise<Conve
     const p: string | null | undefined = cur.parent_message_uuid;
     cur = p && p !== ROOT_PARENT ? byId.get(p) : undefined;
   }
+  const files: Record<string, string> = {};
   const messages: Message[] = [];
-  for (const m of chain) messages.push(await mapMessage(m));
+  for (const m of chain) messages.push(await mapMessage(m, files));
   const mainIds = new Set(messages.map((m) => m.id));
   const branches: Branch[] = [];
   for (const m of raw.chat_messages) {
@@ -136,7 +150,7 @@ export async function mapClaudeConversation(raw: RawConversation): Promise<Conve
     missingAttachmentCount: attachments.filter((a) => !a.archivePath).length,
     exportedAt: new Date(0).toISOString(),
   };
-  return { manifest, messages, branches };
+  return { manifest, messages, branches, ...(Object.keys(files).length ? { files } : {}) };
 }
 
 export async function extract(ctx: AdapterContext): Promise<Conversation> {
