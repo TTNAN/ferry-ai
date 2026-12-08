@@ -103,3 +103,13 @@ test('receipt separates source-not-provided from lost; summary says so', async (
   assert.equal(r.totals.notProvided, 3); // title + 2 timestamps
   assert.match(summarizeReport(r), /来源未提供 3 项\(非 Ferry 丢失\)/);
 });
+
+test('a file the source itself says it cannot give is lost with that reason', async () => {
+  const conv = await buildConversation({ sourcePlatform: 'gemini', conversationId: 'g1', messages: [
+    { role: 'assistant', content: 'a', attachments: [{ id: 'x', filename: 'results.xlsx', mimeType: 'application/octet-stream', byteSize: null, missingReason: 'Gemini removed this file (code-execution sandbox); it has no download link' }] },
+  ] });
+  const r = buildPreservationReport(conv, { branchCapable: true, toolCallsCapable: true });
+  const f = r.messages[0].fields.find((x) => x.field === 'attachment:results.xlsx');
+  assert.equal(f.status, 'lost');
+  assert.match(f.detail, /removed/);
+});

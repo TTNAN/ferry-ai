@@ -20,8 +20,10 @@ export default defineConfig({
     },
     description: 'Pack up the current AI chat and continue it in another AI. Local only, no accounts, no telemetry.',
     permissions: ['activeTab', 'tabs', 'storage', 'unlimitedStorage', 'contextMenus'],
-    // Only where AI sites serve generated files from another domain, so Ferry can carry them.
-    host_permissions: ['https://*.googleusercontent.com/*', 'https://*.usercontent.google.com/*'],
+    // Only where AI sites serve files from another domain, so Ferry can carry them
+    // (Gemini: uploads and generated files on contribution.usercontent.google.com,
+    // images on lh3.googleusercontent.com, which may redirect to lh3.google.com).
+    host_permissions: ['https://*.googleusercontent.com/*', 'https://*.usercontent.google.com/*', 'https://lh3.google.com/*'],
     commands: {
       'ferry-go': {
         suggested_key: { default: 'Alt+Shift+F', mac: 'Alt+Shift+F' },

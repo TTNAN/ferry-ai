@@ -53,7 +53,7 @@ function messageFields(m: Message): FieldReport[] {
   for (const a of m.attachments) {
     fields.push(a.archivePath
       ? { field: `attachment:${a.filename}`, status: 'preserved' }
-      : { field: `attachment:${a.filename}`, status: 'lost', detail: 'bytes could not be fetched; reference kept' });
+      : { field: `attachment:${a.filename}`, status: 'lost', detail: a.missingReason ?? 'bytes could not be fetched; reference kept' });
   }
   if (m.role === 'tool_call' || m.role === 'tool_result' || m.role === 'reasoning') {
     fields.push({ field: 'toolCall', status: 'preserved', detail: `role ${m.role}` });

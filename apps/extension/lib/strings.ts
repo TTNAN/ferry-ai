@@ -175,6 +175,9 @@ const DETAIL_ZH: Record<string, string> = {
   'this adapter cannot see branches; the source may have some': '这个适配器看不到分支，来源可能有',
   'this adapter cannot capture tool calls or reasoning': '这个适配器抓不到工具调用或思考过程',
   'none present in source': '来源里本来就没有',
+  'Gemini removed this file (code-execution sandbox); it has no download link': 'Gemini 已删除这个文件（代码执行沙盒），没有下载链接',
+  'a Google Docs document in Drive; only its link is kept': '是 Drive 里的 Google 文档，只保留了链接',
+  'Gemini gave no download link for this file': 'Gemini 没给这个文件下载链接',
 };
 
 /** Detail strings from the core report, translated when known. */

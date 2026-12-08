@@ -51,6 +51,18 @@ document.getElementById('dl2').addEventListener('click', () => {
 });
 </script></body></html>""" % ZIP_B64
 
+FIX = os.path.join(ROOT, 'packages/adapter-gemini/test/fixtures')
+HNV1 = open(os.path.join(FIX, 'hNvQHb-page1.txt'), encoding='utf-8').read()
+HNV2 = open(os.path.join(FIX, 'hNvQHb-page2.txt'), encoding='utf-8').read()
+# A signed-in Gemini chat: tokens in WIZ_global_data, history through batchexecute hNvQHb.
+# The rendered page shows only one turn and no file cards: the API must not depend on it.
+GEMINI_API = """<!doctype html><html><head><title>Duetfolio - Gemini</title>
+<script>window.WIZ_global_data = {"cfb2h":"boq_fake_bl","FdrFJe":"-42","SNlM0e":"AT_FAKE:1"};</script></head><body>
+<div class="conversation-container" style="height:600px;overflow:auto">
+ <user-query><div class="query-text"><p class="query-text-line">画一张架构图</p></div></user-query>
+ <model-response><div class="model-response-text"><p>好的</p></div></model-response>
+</div></body></html>"""
+
 YUANBAO = """<!doctype html><html><head><title>帮我生成图片:新春贺卡 - 元宝</title></head><body>
 <div class="agent-chat__list" style="height:600px;overflow:auto">
  <div class="agent-chat__list__item agent-chat__list__item--human">帮我生成图片：生成一张新春贺卡</div>
@@ -83,12 +95,21 @@ def run():
     with tempfile.TemporaryDirectory() as prof, sync_playwright() as p:
         ctx = p.chromium.launch_persistent_context(prof, channel='chromium', headless=True, args=[f'--disable-extensions-except={EXT}', f'--load-extension={EXT}'], accept_downloads=True)
         downloads = []
+        api_calls = []
         ctx.on('page', lambda pg: pg.on('download', lambda d: downloads.append(d.suggested_filename)))
 
         def route(r):
             u = r.request.url
             if u.startswith('chrome-extension://'):
                 return r.continue_()
+            if u.startswith('https://gemini.google.com/_/BardChatUi/data/batchexecute'):
+                from urllib.parse import parse_qs
+                form = parse_qs(r.request.post_data or '')
+                api_calls.append({'url': u, 'at': form.get('at', [''])[0]})
+                args = json.loads(json.loads(form['f.req'][0])[0][0][1])
+                return r.fulfill(status=200, content_type='application/json; charset=utf-8', body=HNV2 if args[2] == 'PAGE_TOKEN_2' else HNV1)
+            if u.startswith('https://gemini.google.com/app/0000000000000abc'):
+                return r.fulfill(status=200, content_type='text/html; charset=utf-8', body=GEMINI_API)
             if u.startswith('https://gemini.google.com/app'):
                 return r.fulfill(status=200, content_type='text/html; charset=utf-8', body=GEMINI)
             if u.startswith('https://chatgpt.com/'):
@@ -108,7 +129,7 @@ def run():
 
         sw = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
         ext_id = sw.url.split('/')[2]
-        for name, url in [('yuanbao', 'https://yuanbao.tencent.com/chat/naQivTmsDa/9d2f-4317'), ('gemini', 'https://gemini.google.com/app/abc123')]:
+        for name, url in [('gemini_api', 'https://gemini.google.com/app/0000000000000abc'), ('yuanbao', 'https://yuanbao.tencent.com/chat/naQivTmsDa/9d2f-4317'), ('gemini', 'https://gemini.google.com/app/abc123')]:
             page = ctx.new_page()
             page.on('download', lambda d: downloads.append(d.suggested_filename))
             page.goto(url)
@@ -152,6 +173,7 @@ def run():
         results['kimi'] = {'r': kr, 'names': page.evaluate('window.__names'), 'prompt': page.evaluate("document.getElementById('prompt-textarea').innerText")}
         page.close()
         results['downloads'] = downloads
+        results['api_calls'] = api_calls
         ctx.close()
     return results
 
@@ -175,6 +197,16 @@ if __name__ == '__main__':
     check(g['r']['report']['totals']['lost'] == 0, 'gemini: nothing lost')
     check(y['r']['ok'] and any(a.get('archivePath') for a in y['atts']), 'yuanbao: generated image carried as a file')
     check(y['r']['report']['totals']['lost'] == 1 and any(a['filename'] == 'hkw40-2.jpg' and not a.get('archivePath') for a in y['atts']), 'yuanbao: an unreadable image is reported as not carried, by name')
+    a = out['gemini_api']
+    print(json.dumps({'msgs': a['msgs'], 'atts': [(x['filename'], bool(x.get('archivePath')), x.get('missingReason')) for x in a['atts']], 'totals': a['r'].get('report', {}).get('totals'), 'api_calls': len(out['api_calls'])}, ensure_ascii=False, indent=1))
+    check(a['r']['ok'] and len(a['msgs']) == 6, 'gemini api: all 6 messages from hNvQHb (page shows only 2)')
+    check(len(out['api_calls']) == 2 and all(c['at'] == 'AT_FAKE:1' for c in out['api_calls']), 'gemini api: two history pages, with the page token')
+    carried = sorted(x['filename'] for x in a['atts'] if x.get('archivePath'))
+    check(carried == sorted(['README.md', 'docker-compose.yml', 'portfolio.py', 'test.yml', 'duetfolio-improvements.zip', 'diagram.png', 'watermarked_img_1.jpg']), 'gemini api: every upload and generated file carried as a file (%s)' % carried)
+    check([x['filename'] for x in a['atts'] if not x.get('archivePath')] == ['results.xlsx'], 'gemini api: only the file Gemini removed is not carried')
+    lost = [f for m in a['r']['report']['messages'] for f in m['fields'] if f['status'] == 'lost']
+    check(len(lost) == 1 and 'removed' in lost[0].get('detail', ''), 'gemini api: receipt says why the removed file is missing')
+    check('AT_FAKE' not in json.dumps(a['conv']), 'gemini api: the session token is not stored')
     check(out['downloads'] == [], 'no real download was triggered')
     c = out['continue']
     print(json.dumps({k: v for k, v in c.items()}, ensure_ascii=False, indent=1))

@@ -47,7 +47,7 @@ export default defineBackground(() => {
       void openAndContinue(msg.ferry as Ferry);
       return Promise.resolve({ ok: true });
     }
-    if (msg?.type === 'ferry:fetch-bytes' && typeof msg.url === 'string' && /^https:\/\/[^/]*(googleusercontent\.com|usercontent\.google\.com)\//.test(msg.url)) {
+    if (msg?.type === 'ferry:fetch-bytes' && typeof msg.url === 'string' && /^https:\/\/([^/]*(googleusercontent\.com|usercontent\.google\.com)|lh3\.google\.com)\//.test(msg.url)) {
       return fetchBytes(msg.url);
     }
     return undefined;
