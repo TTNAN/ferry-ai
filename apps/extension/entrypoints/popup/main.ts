@@ -35,8 +35,19 @@ const state: PopupState = {
 
 let activeTabId: number | undefined;
 
+/** Ferrying a chat to the platform it came from makes no sense: keep the target elsewhere. */
+function sourcePlatform(): string | undefined {
+  return state.view === 'receipt' ? state.current?.platform ?? state.page?.platform : state.page?.platform;
+}
+function keepTargetAway() {
+  const src = sourcePlatform();
+  if (!src || state.target !== src) return;
+  state.target = state.lastTarget && state.lastTarget !== src ? state.lastTarget : src === DEFAULT_TARGET ? 'chatgpt' : DEFAULT_TARGET;
+}
+
 function render() {
   state.now = Date.now();
+  keepTargetAway();
   app.innerHTML = renderPopup(state);
 }
 
@@ -137,6 +148,7 @@ const actions: Record<string, (el: HTMLElement) => void | Promise<void>> = {
     render();
   },
   async target(el) {
+    if (el.dataset.id === sourcePlatform()) return;
     state.target = el.dataset.id!;
     state.menuOpen = false;
     await browser.storage.local.set({ ferryTarget: state.target });
@@ -275,8 +287,6 @@ async function init() {
   activeTabId = tab?.id;
   const p = platformByUrl(tab?.url);
   state.page = p ? { platform: p.id, title: cleanTitle(tab?.title) } : null;
-  // Default the target away from the page you are on.
-  if (state.page && state.target === state.page.platform && !state.lastTarget) state.target = state.page.platform === DEFAULT_TARGET ? 'chatgpt' : DEFAULT_TARGET;
   state.shortcut = await shortcutLabel();
   await refreshStored();
   render();

@@ -32,6 +32,8 @@ export interface ScrollResult {
   messages: SimpleMessageInput[];
   /** Reached the top and the list stopped growing. */
   reachedTop: boolean;
+  /** A pass scrolled all the way to the newest message. */
+  reachedBottom?: boolean;
   /** Two full passes produced the same list. */
   stable: boolean;
   truncatedByTime: boolean;
@@ -64,18 +66,25 @@ export function mergeSnapshot(acc: SimpleMessageInput[], snap: SimpleMessageInpu
   return [...acc, ...snap];
 }
 
-async function downPass(h: ScrollHooks, o: Required<Omit<ScrollOptions, 'now'>>, expired: () => boolean): Promise<SimpleMessageInput[]> {
+async function downPass(h: ScrollHooks, o: Required<Omit<ScrollOptions, 'now'>>, expired: () => boolean): Promise<{ acc: SimpleMessageInput[]; bottom: boolean }> {
   let acc: SimpleMessageInput[] = [];
+  let bottom = false;
   h.scrollTo(0);
   await h.sleep(o.settleMs);
+  let stuck = 0;
   for (let step = 0; step < o.maxDownSteps && !expired(); step++) {
     acc = mergeSnapshot(acc, h.snapshot());
     const m = h.metrics();
-    if (m.top + m.view >= m.height - 2) break;
+    if (m.top + m.view >= m.height - 2) { bottom = true; break; }
     h.scrollTo(Math.min(m.top + Math.max(80, Math.floor(m.view * 0.8)), m.height - m.view));
     await h.sleep(o.settleMs);
+    // The container refused to move (wrong element, or the page pins it): one
+    // more settle for slow pages, then stop instead of spinning until the deadline.
+    if (Math.abs(h.metrics().top - m.top) < 1) {
+      if (++stuck >= 2) { acc = mergeSnapshot(acc, h.snapshot()); break; }
+    } else stuck = 0;
   }
-  return acc;
+  return { acc, bottom };
 }
 
 export async function collectFullHistory(h: ScrollHooks, opts: ScrollOptions = {}): Promise<ScrollResult> {
@@ -108,28 +117,31 @@ export async function collectFullHistory(h: ScrollHooks, opts: ScrollOptions = {
   const reachedTop = stableRuns >= o.stableNeeded && h.metrics().top <= 2;
 
   // Phase 2: two full top-to-bottom passes.
-  const a = await downPass(h, o, expired);
-  const b = await downPass(h, o, expired);
+  const pa = await downPass(h, o, expired);
+  const pb = await downPass(h, o, expired);
+  const a = pa.acc;
+  const b = pb.acc;
   const stable = a.length === b.length && a.every((m, i) => keyOf(m) === keyOf(b[i]));
   const messages = b.length >= a.length ? b : a;
-  return { messages, reachedTop, stable, truncatedByTime: expired() };
+  return { messages, reachedTop, reachedBottom: pa.bottom || pb.bottom, stable, truncatedByTime: expired() };
 }
 
 /** Plain-language warnings about a possibly incomplete page capture. */
 export function captureWarnings(
   messages: Array<{ role: string }>,
-  r?: Pick<ScrollResult, 'reachedTop' | 'stable' | 'truncatedByTime'>,
+  r?: Pick<ScrollResult, 'reachedTop' | 'reachedBottom' | 'stable' | 'truncatedByTime'>,
   lang: 'zh' | 'en' | 'bi' = 'bi',
 ): string[] {
   const pick = (zh: string, en: string) => (lang === 'zh' ? zh : lang === 'en' ? en : `${zh} / ${en}`);
   const w: string[] = [];
-  if (r && !r.reachedTop) w.push(pick('没能滚到对话最顶部,更早的消息可能没读到', 'could not reach the top of the chat; older messages may be missing'));
-  if (r && !r.stable) w.push(pick('两次读取的内容不一致,页面可能还在加载', 'two passes disagreed; the page may still be loading'));
-  if (r?.truncatedByTime) w.push(pick('读取超时,只读到一部分', 'timed out; only part of the chat was read'));
+  if (r && !r.reachedTop) w.push(pick('没能滚到对话最顶部，更早的消息可能没读到', 'could not reach the top of the chat; older messages may be missing'));
+  if (r && r.reachedBottom === false && !r.truncatedByTime) w.push(pick('没能滚到对话最底部，后面的消息可能没读到', 'could not reach the bottom of the chat; newer messages may be missing'));
+  if (r && !r.stable) w.push(pick('两次读取的内容不一致，页面可能还在加载', 'two passes disagreed; the page may still be loading'));
+  if (r?.truncatedByTime) w.push(pick('读取超时，只读到一部分', 'timed out; only part of the chat was read'));
   const users = messages.filter((m) => m.role === 'user').length;
   const assistants = messages.filter((m) => m.role === 'assistant').length;
   if (users > 0 && Math.abs(users - assistants) > 1) {
-    w.push(pick(`用户 ${users} 条、助手 ${assistants} 条,数量对不上,可能漏读`, `${users} user vs ${assistants} assistant messages; some may be missing`));
+    w.push(pick(`用户 ${users} 条、助手 ${assistants} 条，数量对不上，可能漏读`, `${users} user vs ${assistants} assistant messages; some may be missing`));
   }
   return w;
 }

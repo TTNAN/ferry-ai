@@ -19,3 +19,15 @@ test('extract via DOM scrape hook', async () => {
 test('extract without hook throws', async () => {
   await assert.rejects(() => extract({ url: 'https://gemini.google.com/app/abc' }));
 });
+
+test('multi-line prompts become one message; the aria-hidden copy is dropped', async () => {
+  const u = (c) => ({ role: 'user', content: c });
+  const a = (c) => ({ role: 'assistant', content: c });
+  const conv = await extract({ url: 'https://gemini.google.com/app/abc', domScrape: () => [
+    u('第一行'), u('第二行'), u('第一行'), u('第二行'), a('回答一'),
+    u('hi'), u('hi'), a('回答二'),
+    u('x'), u('x'), u('y'), u('y'), a('回答三'),
+  ]});
+  assert.equal(conv.manifest.messageCount, 6);
+  assert.deepEqual(conv.messages.filter((m) => m.role === 'user').map((m) => m.content), ['第一行\n第二行', 'hi', 'x\ny']);
+});

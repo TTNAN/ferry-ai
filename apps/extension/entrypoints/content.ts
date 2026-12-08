@@ -48,14 +48,34 @@ export default defineContentScript({
 /** Warnings from the most recent page scrape (partial-capture signs), read by takeAway after extract. */
 let lastCaptureWarnings: string[] = [];
 
-/** Nearest scrollable ancestor of the message list, or the page itself. */
+/** Nearest ancestor that really scrolls (overflow auto/scroll and taller than its box), or the page itself. */
 function findScroller(el: Element | null): HTMLElement {
   let cur: HTMLElement | null = el?.parentElement ?? null;
   while (cur) {
-    if (cur.scrollHeight > cur.clientHeight + 40) return cur;
+    const oy = getComputedStyle(cur).overflowY;
+    if (/(auto|scroll|overlay)/.test(oy) && cur.scrollHeight > cur.clientHeight + 40) return cur;
     cur = cur.parentElement;
   }
   return (document.scrollingElement as HTMLElement) ?? document.documentElement;
+}
+
+/**
+ * Some chat lists (column-reverse) count scrollTop from the bottom: 0 is the
+ * newest message and older ones sit at negative offsets. Map that to the usual
+ * 0 = oldest scale so the collector works the same either way.
+ */
+function scrollAxis(sc: HTMLElement) {
+  const was = sc.scrollTop;
+  sc.scrollTop = -1;
+  const reversed = sc.scrollTop < 0 || was < 0;
+  sc.scrollTop = was;
+  const span = () => Math.max(0, sc.scrollHeight - sc.clientHeight);
+  return {
+    top: () => (reversed ? sc.scrollTop + span() : sc.scrollTop),
+    set: (t: number) => {
+      sc.scrollTop = reversed ? t - span() : t;
+    },
+  };
 }
 
 /** Image/video elements inside a message row that look like content (not avatars/icons), as attachment references. */
@@ -100,19 +120,22 @@ async function domScrape(selectors: DomSelectors): Promise<SimpleMessageInput[]>
       .filter((m) => m.content.length > 0 || m.attachments.length > 0);
   const scroller = findScroller(document.querySelector(`${selectors.user}, ${selectors.assistant}`));
   const home = scroller.scrollTop;
+  // Smooth scrolling would make every jump an animation the reads race against.
+  const behavior = scroller.style.scrollBehavior;
+  scroller.style.scrollBehavior = 'auto';
+  const axis = scrollAxis(scroller);
   try {
     const r = await collectFullHistory({
       snapshot,
-      metrics: () => ({ top: scroller.scrollTop, height: scroller.scrollHeight, view: scroller.clientHeight }),
-      scrollTo: (top) => {
-        scroller.scrollTop = top;
-      },
+      metrics: () => ({ top: axis.top(), height: scroller.scrollHeight, view: scroller.clientHeight }),
+      scrollTo: (top) => axis.set(top),
       sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
     });
     lastCaptureWarnings = captureWarnings(r.messages, r, await getLang());
     return r.messages;
   } finally {
     scroller.scrollTop = home;
+    scroller.style.scrollBehavior = behavior;
   }
 }
 
