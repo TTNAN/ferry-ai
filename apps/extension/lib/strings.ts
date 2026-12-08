@@ -16,129 +16,150 @@ export function langFrom(ui: string | undefined, stored: unknown): Lang {
 }
 
 type Pair = { zh: string; en: string };
+type Fn = Record<'zh' | 'en', (...args: any[]) => string>;
 
 export const S = {
-  subtitle: { zh: '把这段对话带去另一个 AI。', en: 'Take this chat to another AI.' },
-  take: { zh: '带走这段对话', en: 'Take this chat' },
-  cont: { zh: '在这里继续', en: 'Continue here' },
-  exp: { zh: '导出存档', en: 'Export archive' },
-  expnr: { zh: '导出(不含 raw 层)', en: 'Export without raw' },
-  /** The toggle shows the language it switches TO. */
-  toggle: { zh: 'EN', en: '中文' },
-  supportedNames: { zh: supportedNames('zh'), en: supportedNames('en') },
-  continueIn: { zh: '去这里继续:', en: 'Go to:' },
-  openAndContinue: { zh: '打开并继续', en: 'Open & continue' },
-  opening: {
-    zh: '正在打开目标平台,页面加载好后 Ferry 会把存档和引导语放进输入框。回到那个标签页检查后自己点发送。',
-    en: 'Opening the target. Once it loads, Ferry places the archive and prompt in the composer. Check it in that tab and send yourself.',
-  },
-  lastContinueOk: { zh: '上次"打开并继续"已完成:', en: 'Last "Open and continue" finished:' },
-  lastContinueFail: { zh: '上次"打开并继续"没成功:', en: 'Last "Open and continue" did not finish:' },
-  recent: { zh: '最近带走的对话', en: 'Recent captures' },
-  recentPicked: { zh: '已切换到这段对话,继续和导出都会用它。', en: 'Switched to this capture. Continue and Export now use it.' },
-  recentGone: { zh: '这段对话的存档已被清理,请重新带走。', en: 'That capture was cleared. Take the chat again.' },
+  /** The toggle shows both, the active one first. */
+  toggle: { zh: '中 / EN', en: 'EN / 中' },
+  themeAuto: { zh: '跟随系统', en: 'Match system' },
+  themeDark: { zh: '深色', en: 'Dark' },
+  themeLight: { zh: '浅色', en: 'Light' },
+  back: { zh: '返回', en: 'Back' },
+
+  currentChat: { zh: '当前对话', en: 'This chat' },
+  autoDetected: { zh: '自动识别', en: 'Auto-detected' },
+  untitled: { zh: '未命名对话', en: 'Untitled chat' },
+  canTake: { zh: '可带走', en: 'Ready' },
+  thisPage: { zh: '当前页面', en: 'Open in this tab' },
+  notSupportedTitle: { zh: '这个页面不能带走', en: 'Nothing to take on this page' },
+  notSupportedMeta: { zh: '打开任一支持的 AI 对话页再点 Ferry', en: 'Open a chat on a supported AI, then click Ferry' },
+  usingCapture: { zh: '将使用最近带走的对话', en: 'Will use your latest capture' },
+
+  ferryTo: { zh: '渡到', en: 'Ferry to' },
+  lastTarget: { zh: (n: string) => `上次：${n}`, en: (n: string) => `Last: ${n}` },
+  takeAndGo: { zh: (n: string) => `带走，在 ${n} 继续`, en: (n: string) => `Take it to ${n}` },
+  goWithCapture: { zh: (n: string) => `打开 ${n} 继续`, en: (n: string) => `Continue in ${n}` },
+  openChatFirst: { zh: '先打开一个 AI 对话页', en: 'Open an AI chat first' },
+  reading: { zh: '正在读取完整对话…', en: 'Reading the whole chat…' },
+  takeOnly: { zh: '只带走', en: 'Take only' },
+  placeHere: { zh: '放进这里', en: 'Place here' },
+  export: { zh: '导出', en: 'Export' },
+  copyAll: { zh: '复制全文 + 引导语', en: 'Copy transcript + prompt' },
+  exportFull: { zh: '下载完整存档 (.aictx.zip)', en: 'Download full archive (.aictx.zip)' },
+  exportLite: { zh: '下载精简版（不含平台原始响应）', en: 'Download lite archive (no raw responses)' },
+  shortcutHint: { zh: (k: string) => `快捷键 ${k}`, en: (k: string) => `Shortcut ${k}` },
+
+  recent: { zh: '最近带走', en: 'Recent' },
+  clearAll: { zh: '清空', en: 'Clear' },
+  confirmClear: { zh: '再点一次清空全部', en: 'Click again to clear all' },
+  cleared: { zh: '已清空所有本地存档。', en: 'All local captures cleared.' },
+  removeOne: { zh: '删除这条', en: 'Remove' },
+  msgs: { zh: (n: number) => `${n} 条`, en: (n: number) => `${n} msgs` },
+  ferriedTo: { zh: (n: string) => `已渡到 ${n}`, en: (n: string) => `→ ${n}` },
   current: { zh: '当前', en: 'current' },
-  msgs: { zh: '条消息', en: 'msgs' },
-  unsupportedTake: {
-    zh: '这个站点不支持带走。目前支持:',
-    en: 'Take-away is not supported on this site. Supported: ',
+  recentPicked: { zh: '已切换到这段对话，继续和导出都会用它。', en: 'Switched to this capture. Continue and Export now use it.' },
+  recentGone: { zh: '这段对话的存档已被清理，请重新带走。', en: 'That capture was cleared. Take the chat again.' },
+  localOnly: { zh: '纯本地 · 不上传任何服务器', en: 'Local only · nothing leaves your browser' },
+
+  // receipt
+  verified: { zh: '已捕获并校验', en: 'Captured & verified' },
+  noLoss: { zh: '无丢失', en: 'no loss' },
+  someLoss: { zh: '有丢失', en: 'some loss' },
+  statMsgs: { zh: '消息', en: 'Messages' },
+  statAtt: { zh: '附件', en: 'Files' },
+  statBranches: { zh: '分支', en: 'Branches' },
+  statSize: { zh: '存档', en: 'Archive' },
+  receipt: { zh: '逐项回执', en: 'Per-field receipt' },
+  itemsTotal: { zh: (n: number) => `共 ${n} 项`, en: (n: number) => `${n} fields` },
+  lgPreserved: { zh: '原样保留', en: 'Preserved' },
+  lgConverted: { zh: '格式转换', en: 'Converted' },
+  lgRaw: { zh: '原始层留存', en: 'Kept in raw' },
+  lgMissing: { zh: '来源未提供', en: 'Not in source' },
+  lgLost: { zh: 'Ferry 丢失', en: 'Lost by Ferry' },
+  chipConverted: { zh: '转换', en: 'Converted' },
+  chipRaw: { zh: '原始层', en: 'Raw' },
+  chipMissing: { zh: '未提供', en: 'Missing' },
+  chipUnseen: { zh: '看不到', en: 'Unseen' },
+  chipLost: { zh: '丢失', en: 'Lost' },
+  nMessages: { zh: (n: number) => `${n} 条消息`, en: (n: number) => (n === 1 ? '1 message' : `${n} messages`) },
+  moreItems: { zh: (n: number) => `还有 ${n} 项`, en: (n: number) => `${n} more` },
+  allPreserved: { zh: '每一项都原样保留了。', en: 'Every field was preserved as-is.' },
+  rawNote: {
+    zh: '存档含平台原始响应，可能有界面上没显示的字段。分享给别人前，可以导出精简版。',
+    en: 'The archive includes the platform’s raw responses, which may hold fields not shown in the chat. Export the lite version before sharing it.',
   },
-  failedPrefix: { zh: '失败:', en: 'Failed: ' },
-  openChatFirst: { zh: '请先打开一个支持的对话页', en: 'open a supported chat page first' },
-  captured: {
-    zh: (r: any) => `已捕获并校验(${r.platform}):${r.manifest.messageCount} 条消息、${r.manifest.attachmentCount} 个附件、${r.branchCount} 条分支。`,
-    en: (r: any) => `Captured and verified (${r.platform}): ${r.manifest.messageCount} messages, ${r.manifest.attachmentCount} attachments, ${r.branchCount} branches.`,
+  longNote: {
+    zh: (t: string) => `这段对话很长（约 ${t} tokens），部分 AI（尤其免费版）可能读不全。可以挑上下文更大的 AI，或导出后分段发送。`,
+    en: (t: string) => `This chat is long (~${t} tokens). Some AIs, free tiers especially, may not read all of it. Pick one with a larger context, or export and send it in parts.`,
   },
-  archiveSize: { zh: '存档大小: ', en: 'archive size: ' },
-  receiptTotals: {
-    zh: (t: any) =>
-      `逐项回执:保留 ${t.preserved} / 转换 ${t.converted} / Ferry 丢失 ${t.lost}` +
-      (t.notProvided ? ` / 来源未提供 ${t.notProvided}` : '') +
-      (t.unobservable ? ` / 适配器看不到 ${t.unobservable}` : '') +
-      (t.rawRetained ? ` / raw 层留存 ${t.rawRetained}` : ''),
-    en: (t: any) =>
-      `Per-field receipt: preserved ${t.preserved} / converted ${t.converted} / lost by Ferry ${t.lost}` +
-      (t.notProvided ? ` / not provided by source ${t.notProvided}` : '') +
-      (t.unobservable ? ` / not observable by this adapter ${t.unobservable}` : '') +
-      (t.rawRetained ? ` / retained in raw ${t.rawRetained}` : ''),
-  },
-  unobservableHeader: {
-    zh: '适配器看不到(不确定来源有没有,不是 Ferry 丢的):',
-    en: 'Not observable by this adapter (the source may have them; not lost by Ferry):',
-  },
-  rawRetainedHeader: {
-    zh: '可读层未收录(raw 层留存):',
-    en: 'Not in the readable layer (retained in raw):',
-  },
-  notProvidedHeader: {
-    zh: '来源没有提供(不是 Ferry 丢的):',
-    en: 'Not provided by the source (not lost by Ferry):',
-  },
-  notProvidedForN: {
-    zh: (n: number) => `:${n} 条消息都没有`,
-    en: (n: number) => `: not provided for ${n} messages`,
-  },
-  lostHeader: { zh: 'Ferry 丢失明细:', en: 'Lost by Ferry:' },
-  nothingLost: { zh: 'Ferry 没有丢失任何内容。', en: 'Nothing lost by Ferry.' },
-  rawIncluded: {
-    zh: '存档含 raw/source.json:平台原始响应逐字留存,可能含可读层未显示的字段;上传或分享此存档即一并包含。',
-    en: "The archive includes raw/source.json: the platform's verbatim raw responses, which may contain fields not shown in the readable layer. Uploading or sharing this archive includes them.",
-  },
-  warningsHeader: { zh: '注意:这次读取可能不完整:', en: 'Heads-up: this capture may be incomplete:' },
-  unsupportedContinue: {
-    zh: '这个站点不在支持列表里,没法直接放进输入框。你可以改用下面两种方式带过去:',
-    en: 'This site is not supported yet, so Ferry cannot place the archive here. Use one of these instead:',
-  },
-  copyPrompt: { zh: '复制全文+引导语', en: 'Copy transcript + prompt' },
-  downloadArchive: { zh: '下载存档', en: 'Download archive' },
-  noStored: {
-    zh: '还没有带走任何对话,请先在支持的站点点"带走这段对话"。',
-    en: 'No captured conversation - take a chat on a supported site first.',
-  },
+  warningsHeader: { zh: '这次读取可能不完整：', en: 'This capture may be incomplete:' },
+  tokensMeta: { zh: (t: string) => `约 ${t} tokens`, en: (t: string) => `~${t} tokens` },
+
+  // notices
+  failedPrefix: { zh: '没成功：', en: 'Failed: ' },
+  unknownError: { zh: '未知错误', en: 'unknown error' },
+  unsupportedTake: { zh: '这个站点不支持带走。目前支持：', en: 'Take-away is not supported on this site. Supported: ' },
+  supportedNames: { zh: supportedNames('zh'), en: supportedNames('en') },
+  noStored: { zh: '还没有带走任何对话，先在支持的 AI 对话页点「带走」。', en: 'Nothing captured yet. Take a chat on a supported AI first.' },
   copied: {
-    zh: '已复制引导语和全文(可读层,不含 raw)。到目标站点粘贴,检查后自己点发送。',
-    en: 'Copied the prompt and full transcript (readable layer only, no raw). Paste it on the target site, review, and send yourself.',
+    zh: '已复制引导语和全文（不含原始响应）。到目标站点粘贴，检查后自己点发送。',
+    en: 'Copied the prompt and full transcript (no raw responses). Paste it on the target site, review, and send yourself.',
   },
-  downloaded: {
-    zh: (filename: string) => `已下载 ${filename},手动上传到目标站点即可。`,
-    en: (filename: string) => `Downloaded ${filename} - upload it to the target site manually.`,
-  },
+  downloaded: { zh: (f: string) => `已下载 ${f}，手动上传到目标站点即可。`, en: (f: string) => `Downloaded ${f}. Upload it to the target site yourself.` },
   pasteDone: {
-    zh: '该站没有可用的文件上传,已把引导语和对话全文直接放进输入框,请检查后自己点发送。',
-    en: 'No usable upload here: prompt and full transcript were placed in the composer. Review and send yourself.',
+    zh: '该站没有可用的文件上传，已把引导语和对话全文放进输入框，检查后自己点发送。',
+    en: 'No usable upload here: the prompt and full transcript are in the composer. Review and send yourself.',
   },
   uploadFailedPaste: {
-    zh: '目标站拒收了附件(常见于未登录),已改为把引导语和对话全文放进输入框;失败的附件可以删掉,检查后自己点发送。',
-    en: 'The site rejected the attachment (often when signed out): prompt and full transcript were placed in the composer instead. Remove the failed file, review and send yourself.',
+    zh: '目标站拒收了附件（常见于未登录），已改为把全文放进输入框；删掉失败的附件，检查后自己点发送。',
+    en: 'The site rejected the attachment (often when signed out), so the full transcript went into the composer instead. Remove the failed file, review and send yourself.',
   },
   transcriptDone: {
-    zh: '该站不收 zip,已改用单文件对话记录(.md/.txt,不含 raw 层)+引导语,请检查后自己点发送。',
-    en: 'This site rejects zip: a single-file transcript (no raw layer) plus the prompt are ready. Review and send yourself.',
+    zh: '该站不收 zip，已改用单文件对话记录 + 引导语，检查后自己点发送。',
+    en: 'This site rejects zip: a single-file transcript plus the prompt are in place. Review and send yourself.',
   },
-  archiveReady: { zh: '存档附件和引导语已就位,请检查后自己点发送。', en: 'The archive and prompt are in place. Review and send yourself.' },
-  unknownError: { zh: '未知错误', en: 'unknown error' },
+  archiveReady: { zh: '存档附件和引导语已就位，检查后自己点发送。', en: 'The archive and prompt are in place. Review and send yourself.' },
+  lastContinueOk: { zh: (n: string) => `上次已渡到 ${n}，内容在输入框里等你发送。`, en: (n: string) => `Last ferry to ${n} finished. It is waiting in the composer.` },
+  lastContinueFail: { zh: (n: string, e: string) => `上次渡到 ${n} 没成功：${e}`, en: (n: string, e: string) => `Last ferry to ${n} did not finish: ${e}` },
+
+  // in-page overlay
+  ovFerrying: { zh: (n: string) => `正在渡到 ${n}…`, en: (n: string) => `Ferrying to ${n}…` },
+  ovDone: { zh: (n: string) => `已渡到 ${n}`, en: (n: string) => `Arrived in ${n}` },
+  ovFailed: { zh: (n: string) => `没能放进 ${n}`, en: (n: string) => `Could not place it in ${n}` },
+  ovTaking: { zh: '正在带走这段对话…', en: 'Taking this chat…' },
+  ovTaken: { zh: (n: string) => `已带走，正在打开 ${n}`, en: (n: string) => `Taken. Opening ${n}` },
+  ovTakeFailed: { zh: '没能带走这段对话', en: 'Could not take this chat' },
+  stepRead: { zh: '读取完整对话', en: 'Read the whole chat' },
+  stepPack: { zh: '打包并校验存档', en: 'Pack and verify the archive' },
+  stepPlace: { zh: (n: string) => `打开 ${n}，放入输入框`, en: (n: string) => `Open ${n}, place in composer` },
+  stepSend: { zh: '你检查一眼，自己点发送', en: 'You review and press send' },
+  ovNeverSends: { zh: 'Ferry 只放进输入框，绝不替你点发送。', en: 'Ferry only fills the composer. It never presses send.' },
+  ovClose: { zh: '关闭', en: 'Close' },
+  menuParent: { zh: 'Ferry 渡：把这段对话渡到…', en: 'Ferry: take this chat to…' },
+
   // content.ts messages
   zeroCaptured: {
-    zh: '没有读到任何消息(0 条),不会生成存档。请滚动一下对话再试一次,仍然不行请截图反馈。',
+    zh: '没有读到任何消息（0 条），不会生成存档。滚动一下对话再试；仍然不行请截图反馈。',
     en: 'No messages were captured (0), so no archive was made. Scroll the chat once and retry; if it persists, send a screenshot.',
   },
-  noStoredContent: { zh: '还没有带走的对话,请先"带走这段对话"。', en: 'No captured conversation - run Take this chat first.' },
+  noStoredContent: { zh: '还没有带走的对话，请先「带走」。', en: 'No captured conversation. Take a chat first.' },
   storedEmpty: {
-    zh: '已存的存档里没有消息(0 条),不能继续。请重新"带走这段对话"。',
+    zh: '已存的存档里没有消息（0 条），不能继续。请重新带走。',
     en: 'The stored archive has 0 messages, so Continue is blocked. Take the chat again.',
   },
-} satisfies Record<string, Pair | Record<'zh' | 'en', (...args: any[]) => string>>;
+  targetNoResponse: { zh: '目标页面没有响应，可能没登录或页面没加载完。', en: 'The target page did not respond. It may be signed out or still loading.' },
+} satisfies Record<string, Pair | Fn>;
 
 /** Field names from the core preservation report, translated for the receipt. */
 export function fieldLabel(field: string, lang: Lang): string {
-  if (lang === 'en') return field;
-  const fixed: Record<string, string> = {
-    content: '内容', timestamp: '时间戳', title: '标题', branches: '分支',
-    toolCalls: '工具调用', toolCall: '工具调用',
+  const zh = lang === 'zh';
+  const fixed: Record<string, [string, string]> = {
+    content: ['内容', 'content'], timestamp: ['时间戳', 'timestamp'], title: ['标题', 'title'], branches: ['分支', 'branches'],
+    toolCalls: ['工具调用', 'tool calls'], toolCall: ['工具调用', 'tool call'],
   };
-  if (fixed[field]) return fixed[field];
-  if (field.startsWith('attachment:')) return `附件:${field.slice('attachment:'.length)}`;
-  if (field.startsWith('omitted:')) return `省略:${field.slice('omitted:'.length)}`;
+  if (fixed[field]) return fixed[field][zh ? 0 : 1];
+  if (field.startsWith('attachment:')) return `${zh ? '附件' : 'file'} · ${field.slice('attachment:'.length)}`;
+  if (field.startsWith('omitted:')) return `${zh ? '省略' : 'omitted'} · ${field.slice('omitted:'.length)}`;
   return field;
 }
 
@@ -146,8 +167,8 @@ const DETAIL_ZH: Record<string, string> = {
   'empty message body': '消息正文为空',
   'source did not provide a timestamp': '来源没有提供时间戳',
   'source did not provide a title': '来源没有提供标题',
-  'bytes could not be fetched; reference kept': '文件内容没有拿到,保留了引用',
-  'this adapter cannot see branches; the source may have some': '这个适配器看不到分支,来源可能有',
+  'bytes could not be fetched; reference kept': '文件内容没拿到，保留了引用',
+  'this adapter cannot see branches; the source may have some': '这个适配器看不到分支，来源可能有',
   'this adapter cannot capture tool calls or reasoning': '这个适配器抓不到工具调用或思考过程',
   'none present in source': '来源里本来就没有',
 };
@@ -161,4 +182,14 @@ export function detailLabel(detail: string, lang: Lang): string {
   const role = detail.match(/^role (.+)$/);
   if (role) return `角色 ${role[1]}`;
   return detail;
+}
+
+/** One sentence for the outcome of a Continue (popup notice and overlay footer). */
+export function continueOutcome(r: { ok?: boolean; uploadFailed?: boolean; formatUsed?: string; error?: string } | undefined, lang: Lang): string {
+  if (!r) return S.targetNoResponse[lang];
+  if (r.uploadFailed) return S.uploadFailedPaste[lang];
+  if (!r.ok) return `${S.failedPrefix[lang]}${r.error ?? S.unknownError[lang]}`;
+  if (r.formatUsed === 'paste') return S.pasteDone[lang];
+  if (r.formatUsed === 'transcript-md' || r.formatUsed === 'transcript-txt') return S.transcriptDone[lang];
+  return S.archiveReady[lang];
 }

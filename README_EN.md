@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/TTNAN/ferry-ai/releases"><img src="https://img.shields.io/github/v/release/TTNAN/ferry-ai?include_prereleases&label=download&color=1f3a6e" alt="Release"></a>
-  <img src="https://img.shields.io/badge/Chrome-MV3-0f766e" alt="Chrome MV3">
+  <a href="https://github.com/TTNAN/ferry-ai/releases"><img src="https://img.shields.io/github/v/release/TTNAN/ferry-ai?include_prereleases&label=download&color=0fb89c" alt="Release"></a>
+  <img src="https://img.shields.io/badge/Chrome%20%C2%B7%20Edge%20%C2%B7%20Firefox-0f766e" alt="Chrome · Edge · Firefox">
   <img src="https://img.shields.io/badge/privacy-local--only-5fe3c0" alt="Local-only">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-6b7280" alt="GPL-3.0"></a>
 </p>
@@ -17,17 +17,19 @@
 
 No copy-paste, no re-explaining. Ferry packs the current conversation as-is (messages, attachments, branches), places it in the AI you pick, and you press send to keep going.
 
-<p align="center"><img src="docs/images/flow-en.png" alt="Take away → Check → Continue" width="100%"></p>
+<p align="center"><img src="docs/images/flow-en.png" alt="Take it in one click → Check the receipt → Land in the composer" width="100%"></p>
 
 ## Why Ferry
 
-- **One-click handoff** between 8 major AIs, any source to any target.
-- **See exactly what was lost**: every capture comes with a per-field receipt (preserved, converted, lost), not a vague "should be fine".
-- **Local-only**: no servers, no accounts, no analytics. Your chat stays in your browser and goes only to the AI you choose.
-- **You stay in control**: Ferry fills the composer and never presses send for you.
-- **Nothing overwritten**: the popup keeps your last 10 captures.
+- **Truly one click**: open the popup and Ferry already knows which chat you are on. Pick a target AI and it takes the chat and continues it in a new tab. The `Alt+Shift+F` shortcut and the right-click menu "Take this chat to…" work too.
+- **8 AIs, any direction**: ChatGPT, Claude, Gemini, DeepSeek, Kimi, Doubao, Yuanbao, Grok.
+- **See exactly what was lost**: every capture comes with a visual per-field receipt: preserved, converted, never in the source, lost. Not a vague "should be fine".
+- **Progress you can see**: once the popup closes, a card in the corner of the target page shows each step: read, pack, place in the composer.
+- **Long-chat heads-up**: Ferry estimates the length and warns when a chat may be too long for some AIs.
+- **Local-only**: no servers, no accounts, no analytics. Your last 10 captures stay in your browser; remove one or clear them all.
+- **You stay in control**: Ferry fills the composer and never presses send. Dark, light, or match your system.
 
-<p align="center"><img src="docs/images/popup-en.png" alt="Ferry popup with a capture receipt and recent captures" width="320"></p>
+<p align="center"><img src="docs/images/popup-en.png" alt="Ferry popup: dark home and light receipt" width="100%"></p>
 
 ## Supported platforms
 
@@ -35,17 +37,29 @@ ChatGPT · Claude · Gemini · DeepSeek · Kimi · Doubao · Yuanbao · Grok (an
 
 ## Install (1 minute)
 
-1. Download the latest `ferryextension-*-chrome.zip` from [Releases](https://github.com/TTNAN/ferry-ai/releases) and unzip it.
-2. Open `chrome://extensions` and turn on Developer mode (top right).
+**Chrome / Edge**
+
+1. Download the latest `ferryextension-*-chrome.zip` (or `*-edge.zip`) from [Releases](https://github.com/TTNAN/ferry-ai/releases) and unzip it.
+2. Open `chrome://extensions` (`edge://extensions` on Edge) and turn on Developer mode.
 3. Click "Load unpacked" and pick the unzipped folder. The sailboat icon appears in your toolbar.
 
-Not in the Chrome Web Store yet. Detailed steps (Chinese): [INSTALL_ZH.md](INSTALL_ZH.md).
+**Firefox**: download `*-firefox.zip`, open `about:debugging#/runtime/this-firefox`, click "Load Temporary Add-on" and pick `manifest.json` from the zip.
+
+Detailed steps (Chinese): [INSTALL_ZH.md](INSTALL_ZH.md). Store listings (Chrome, Edge) come with the first stable release.
 
 ## How it works
 
-1. **Take away.** On any supported chat page, click the Ferry icon, then "Take this chat". Ferry reads the conversation through the page's own web API, in your browser, on your login.
-2. **Check.** Read the receipt, e.g. "12 messages, 1 attachment; preserved 46, converted 2, lost 0", with the exact missing fields listed.
-3. **Continue.** Pick a target and click "Open & continue". Ferry opens a new chat and places the archive plus a short handoff prompt; if the site rejects the upload, it puts the full text inline instead. You check it and press send. Already on the target page? Click "Continue here".
+1. **Ferry it in one click.** On any supported chat page, click the Ferry icon. The popup recognises the chat. Pick a target under "Ferry to" and click "Take it to X". Ferry reads the conversation through the page's own web API, in your browser, on your login.
+2. **Watch it land, then send.** Ferry opens a new chat on the target and places the archive plus a short handoff prompt, with each step shown in a card in the corner. If the site rejects the upload, the full text goes inline instead. You check it and press send.
+3. **Want to check first?** Click "Take only" to read the receipt, e.g. "28 messages, 2 files, 1 branch; preserved 57, converted 2, lost by Ferry 0", then decide where to go.
+
+More:
+
+- **Shortcut** `Alt+Shift+F` (`⌥⇧F` on Mac) ferries to the AI you picked last. Change it at `chrome://extensions/shortcuts`.
+- **Right-click** on a chat page → "Ferry: take this chat to…" → pick a target.
+- **Place here**: already on the target AI? Click "Place here".
+- **Export**: copy the transcript plus prompt, download the full archive, or download a lite archive without the platform's raw responses (for sharing).
+- **Recent**: click an earlier capture to switch to it; hover to remove one; "Clear" deletes every local capture.
 
 Bringing long-term memory (custom instructions, saved memories) along is planned, not built yet.
 
@@ -85,7 +99,7 @@ site - only Gemini and Kimi have had guest-mode live runs; the rest wait on logg
 
 ## Privacy stance
 
-Ferry is **local-only**. No servers, no accounts, no telemetry, no analytics, and no "smart" feature that quietly sends your conversation to a third party (no cloud compression APIs, nothing). Ferry never auto-submits: it places the archive and handoff prompt in the composer and you press send yourself. Your conversations never leave your machine unless you click "Continue" and Ferry places them into the target AI you chose. Note that the `.aictx` archive keeps the platform's verbatim raw responses in `raw/source.json`: it can contain fields the readable layer does not show, so Ferry leaves it out when it places an archive into a target AI. "Export archive" keeps it (use "Export without raw" to share a copy without it). Every adapter is open source and auditable.
+Ferry is **local-only**. No servers, no accounts, no telemetry, no analytics, and no "smart" feature that quietly sends your conversation to a third party (no cloud compression APIs, nothing). Ferry never auto-submits: it places the archive and handoff prompt in the composer and you press send yourself. Your conversations never leave your machine unless you click "Continue" and Ferry places them into the target AI you chose. Note that the `.aictx` archive keeps the platform's verbatim raw responses in `raw/source.json`: it can contain fields the readable layer does not show, so Ferry leaves it out when it places an archive into a target AI. "Download full archive" keeps it; use "Download lite archive" to share a copy without it. Every adapter is open source and auditable.
 
 ## Repository layout
 
@@ -96,7 +110,7 @@ Ferry is **local-only**. No servers, no accounts, no telemetry, no analytics, an
 
 ## Development
 
-Early preview. Not in any store yet; each GitHub release has a Chrome zip you can load unpacked (see `INSTALL_ZH.md`). `npm test` runs the unit tests, `npm run build:extension` builds the extension. See `docs/ARCHITECTURE.md` for where to start contributing an adapter.
+Early preview, not in any store yet. Each GitHub release has Chrome, Edge and Firefox packages. `npm test` runs the unit tests, `npm run build:extension` builds the Chrome version, `npm run zip:all` packs all three browsers. The README screenshots are rendered from the real popup: `npm run build:extension && python3 tools/screenshots/shoot.py && python3 tools/screenshots/compose.py`. See `docs/ARCHITECTURE.md` for where to start contributing an adapter.
 
 ## License
 
