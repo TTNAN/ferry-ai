@@ -1,7 +1,8 @@
 import { defineConfig } from 'wxt';
+import { MATCH_PATTERNS } from './lib/platforms';
 
 export default defineConfig({
-  manifest: {
+  manifest: ({ browser }) => ({
     name: 'Ferry 渡 · Take this chat to another AI',
     icons: {
       16: 'icon/16.png',
@@ -18,7 +19,21 @@ export default defineConfig({
       },
     },
     description: 'Pack up the current AI chat and continue it in another AI. Local only, no accounts, no telemetry.',
-    permissions: ['activeTab', 'tabs', 'storage', 'unlimitedStorage'],
+    permissions: ['activeTab', 'tabs', 'storage', 'unlimitedStorage', 'contextMenus'],
     host_permissions: [],
-  },
+    commands: {
+      'ferry-go': {
+        suggested_key: { default: 'Alt+Shift+F', mac: 'Alt+Shift+F' },
+        description: 'Take this chat to the AI you picked last',
+      },
+    },
+    // The in-page progress card shows Ferry's and the platforms' icons.
+    web_accessible_resources:
+      browser === 'firefox'
+        ? (['icon/*.png', 'platforms/*.png'] as never)
+        : [{ resources: ['icon/*.png', 'platforms/*.png'], matches: MATCH_PATTERNS }],
+    ...(browser === 'firefox'
+      ? { browser_specific_settings: { gecko: { id: 'ferry@ttnan.github.io', strict_min_version: '115.0' } } }
+      : {}),
+  }),
 });

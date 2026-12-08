@@ -16,6 +16,11 @@ export interface HistoryEntry {
   platform: string;
   messageCount: number;
   exportedAt: string;
+  attachmentCount?: number;
+  /** Rough token estimate of the readable transcript. */
+  approxTokens?: number;
+  /** The last platform this capture was ferried to. */
+  ferriedTo?: string;
 }
 
 export interface KV {
@@ -25,7 +30,7 @@ export interface KV {
 }
 
 interface ConvLike {
-  manifest: { conversationId: string; title?: string | null; sourcePlatform: string; messageCount: number; exportedAt?: string };
+  manifest: { conversationId: string; title?: string | null; sourcePlatform: string; messageCount: number; attachmentCount?: number; exportedAt?: string };
 }
 
 export async function readHistory(kv: KV): Promise<HistoryEntry[]> {
@@ -35,15 +40,17 @@ export async function readHistory(kv: KV): Promise<HistoryEntry[]> {
 }
 
 /** Save a capture as current and at the head of the history; drop the oldest past the limit. */
-export async function saveCapture(kv: KV, conv: ConvLike, limit = HISTORY_LIMIT): Promise<HistoryEntry[]> {
+export async function saveCapture(kv: KV, conv: ConvLike, limit = HISTORY_LIMIT, approxTokens?: number): Promise<HistoryEntry[]> {
   const m = conv.manifest;
   const entry: HistoryEntry = {
     id: m.conversationId,
     title: m.title ?? null,
     platform: m.sourcePlatform,
     messageCount: m.messageCount,
+    attachmentCount: m.attachmentCount ?? 0,
     exportedAt: m.exportedAt ?? new Date().toISOString(),
   };
+  if (approxTokens !== undefined) entry.approxTokens = approxTokens;
   const prev = (await readHistory(kv)).filter((e) => e.id !== entry.id);
   const next = [entry, ...prev];
   const kept = next.slice(0, limit);
@@ -53,11 +60,42 @@ export async function saveCapture(kv: KV, conv: ConvLike, limit = HISTORY_LIMIT)
   return kept;
 }
 
-/** Make an earlier capture the current one. Returns false when it is gone. */
+/** Make an earlier capture the current one, and move it to the top. Returns false when it is gone. */
 export async function selectCapture(kv: KV, id: string): Promise<boolean> {
   const got = await kv.get(convKey(id));
   const conv = got[convKey(id)];
   if (!conv) return false;
-  await kv.set({ [CURRENT_KEY]: conv });
+  const list = await readHistory(kv);
+  const hit = list.find((e) => e.id === id);
+  const reordered = hit ? [hit, ...list.filter((e) => e.id !== id)] : list;
+  await kv.set({ [CURRENT_KEY]: conv, [HISTORY_KEY]: reordered });
   return true;
+}
+
+/** Remember where a capture was ferried to (shown in the recent list). */
+export async function markFerried(kv: KV, id: string, target: string): Promise<void> {
+  const list = await readHistory(kv);
+  if (!list.some((e) => e.id === id)) return;
+  await kv.set({ [HISTORY_KEY]: list.map((e) => (e.id === id ? { ...e, ferriedTo: target } : e)) });
+}
+
+/** Delete one capture. When it was current, the next newest becomes current (or none). */
+export async function removeCapture(kv: KV, id: string): Promise<HistoryEntry[]> {
+  const list = (await readHistory(kv)).filter((e) => e.id !== id);
+  const cur = (await kv.get(CURRENT_KEY))[CURRENT_KEY] as ConvLike | undefined;
+  await kv.remove(convKey(id));
+  await kv.set({ [HISTORY_KEY]: list });
+  if (cur?.manifest?.conversationId === id) {
+    const nextId = list[0]?.id;
+    const next = nextId ? (await kv.get(convKey(nextId)))[convKey(nextId)] : undefined;
+    if (next) await kv.set({ [CURRENT_KEY]: next });
+    else await kv.remove(CURRENT_KEY);
+  }
+  return list;
+}
+
+/** Delete every stored capture: the history, each body, and the current one. */
+export async function clearHistory(kv: KV): Promise<void> {
+  const list = await readHistory(kv);
+  await kv.remove([HISTORY_KEY, CURRENT_KEY, ...list.map((e) => convKey(e.id))]);
 }

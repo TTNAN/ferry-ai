@@ -1,15 +1,22 @@
 # Ferry 本地测试安装指南(Chrome)
 
 ## 安装
-1. 打开 `chrome://extensions`,右上角打开"开发者模式"。
-2. 从 GitHub Releases 下载最新的 `ferryextension-*-chrome.zip` 并解压,点"加载已解压的扩展程序",选择解压后的文件夹(自己构建的话:`npm ci && npm run build:extension`,然后选 `apps/extension/.output/chrome-mv3`)。
+1. 打开 `chrome://extensions`(Edge 是 `edge://extensions`),打开"开发者模式"。
+2. 从 GitHub Releases 下载最新的 `ferryextension-*-chrome.zip`(Edge 用 `*-edge.zip`)并解压,点"加载已解压的扩展程序",选择解压后的文件夹(自己构建的话:`npm ci && npm run build:extension`,然后选 `apps/extension/.output/chrome-mv3`)。
 3. 工具栏出现 Ferry(渡)图标即装好了。
+4. Firefox:下载 `*-firefox.zip`,打开 `about:debugging#/runtime/this-firefox` →"临时载入附加组件",选 zip 里的 `manifest.json`(重启浏览器后需要重新载入)。
+5. 装插件之前就开着的聊天页,请刷新一次再用。
 
 ## 实测清单
-1. 在已登录的 ChatGPT 打开一条对话(最好带附件),点 Ferry 图标 → "带走这段对话",应显示"已捕获并校验:N 条消息、M 个附件、K 条分支"。
-2. 在"去这里继续"里选 Claude,点"打开并继续":会新开 Claude 对话,.aictx.zip 附件和引导语自动进入输入框,自己检查后点发送。再点开 Ferry 图标能看到这次的结果。
-3. 弹窗底部"最近带走的对话"里点一条旧的,再继续,确认用的是那一条。
-4. 任选下面的平台重复第 1、2 步;任何报错把弹窗错误文字和页面地址截图发到 GitHub Issues。
+1. 在已登录的 ChatGPT 打开一条对话(最好带附件),点 Ferry 图标:"当前对话"应显示这段对话的标题和"可带走"。
+2. 在"渡到"里点 Claude,再点"带走,在 Claude 继续":会新开 Claude 对话,.aictx.zip 附件和引导语自动进入输入框,右下角卡片显示四步进度,最后停在"你检查一眼,自己点发送"。
+3. 回到 ChatGPT,点"只带走",检查逐项回执:消息、附件、分支数量对不对,"有变化的项"列表是否合理。
+4. 按 `Alt+Shift+F`(Mac `⌥⇧F`):源页面右下角显示"正在带走…",随后打开上次选的 AI。
+5. 在聊天页右键 →"Ferry 渡:把这段对话渡到…"→ 选一个目标,效果同上。
+6. 已经在目标页时点"放进这里";"导出 ▾"里分别试复制全文、下载完整存档、下载精简版。
+7. "最近带走"里点一条旧的再继续,确认用的是那一条;悬停点 × 删除一条;点两次"清空"删除全部。
+8. 右上角切换中/英文和深色/浅色/跟随系统。
+9. 任选下面的平台重复第 1、2 步;任何报错把弹窗或页面卡片的错误文字和页面地址截图发到 GitHub Issues。
 
 ## 平台状态
 | 平台 | 带走(读取) | 继续(注入) | 状态 |

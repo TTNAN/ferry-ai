@@ -1,5 +1,5 @@
 name: release
-# Publishing a GitHub release builds the Chrome zip and attaches it.
+# Publishing a GitHub release builds the Chrome, Edge and Firefox zips and attaches them.
 on:
   release:
     types: [published]
@@ -16,8 +16,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npm run zip:extension
-      - name: Attach the Chrome zip
+      - run: npm run zip:all
+      - name: Attach the browser zips
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" apps/extension/.output/*-chrome.zip --clobber
+        run: gh release upload "${{ github.event.release.tag_name }}" apps/extension/.output/*-chrome.zip apps/extension/.output/*-edge.zip apps/extension/.output/*-firefox.zip --clobber

@@ -1,7 +1,7 @@
 {
   "name": "ferry-ai",
   "private": true,
-  "version": "0.0.10",
+  "version": "0.1.0",
   "description": "Ferry - Take this chat to another AI. Lossless, verifiable, local-first conversation transfer.",
   "license": "GPL-3.0-only",
   "type": "module",
@@ -17,7 +17,8 @@
     "pretypecheck": "npm run build",
     "build:ext-test": "esbuild apps/extension/lib/*.ts --bundle --format=esm --outdir=apps/extension/test/.bundles --out-extension:.js=.mjs --log-level=warning",
     "build:extension": "npm run build && npm run build -w apps/extension",
-    "zip:extension": "npm run build && npm run zip -w apps/extension"
+    "zip:extension": "npm run build && npm run zip -w apps/extension",
+    "zip:all": "npm run build && npm run zip -w apps/extension && npm run zip -w apps/extension -- -b edge && npm run zip -w apps/extension -- -b firefox"
   },
   "devDependencies": {
     "typescript": "^5.6.0",

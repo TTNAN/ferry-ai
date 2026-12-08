@@ -5,3 +5,4 @@ dist/
 *.log
 tools/harness/ferry-harness.js
 apps/extension/test/.bundles/
+tools/screenshots/.shots/

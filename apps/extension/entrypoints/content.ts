@@ -10,8 +10,11 @@ import * as doubao from '@ferry/adapter-doubao';
 import * as yuanbao from '@ferry/adapter-yuanbao';
 import * as gemini from '@ferry/adapter-gemini';
 import { S, langFrom, type Lang } from '../lib/strings';
-import { MATCH_PATTERNS, API_CAPABLE } from '../lib/platforms';
+import { MATCH_PATTERNS, API_CAPABLE, platformById, cleanTitle } from '../lib/platforms';
 import { saveCapture } from '../lib/history';
+import { conversationTokens, fmtSize } from '../lib/estimate';
+import { overlayHtml, OVERLAY_CSS, type OverlayModel } from '../lib/overlay';
+import { continueOutcome } from '../lib/strings';
 
 async function getLang(): Promise<Lang> {
   const { ferryLang } = await browser.storage.local.get('ferryLang');
@@ -33,22 +36,14 @@ export default defineContentScript({
   matches: MATCH_PATTERNS,
   main() {
     browser.runtime.onMessage.addListener((msg: any) => {
-      if (msg?.type === 'ferry:take-away') return takeAway();
-      if (msg?.type === 'ferry:continue') return continueHere();
+      if (msg?.type === 'ferry:take-away') return takeAway(msg.announce);
+      if (msg?.type === 'ferry:continue') return continueHere(msg.overlay);
+      if (msg?.type === 'ferry:overlay-fail') return showContinueFail(msg.overlay, msg.error);
       if (msg?.type === 'ferry:export') return exportArchive(Boolean(msg.includeRaw));
       return undefined;
     });
   },
 });
-
-/** The tab title minus the site's brand suffix; null when it is only the brand. Used when the platform API gave no title. */
-function pageTitle(): string | null {
-  const brands = /^(kimi|gemini|google gemini|claude|chatgpt|grok|deepseek|豆包|元宝|腾讯元宝|doubao|yuanbao|new chat|新对话|新会话)$/i;
-  const parts = document.title.split(/\s+[-|·–—]\s+/).map((x) => x.trim()).filter(Boolean);
-  const kept = parts.filter((x) => !brands.test(x));
-  const t = kept.join(' - ').trim();
-  return t.length > 0 ? t : null;
-}
 
 /** Warnings from the most recent page scrape (partial-capture signs), read by takeAway after extract. */
 let lastCaptureWarnings: string[] = [];
@@ -121,7 +116,63 @@ async function domScrape(selectors: DomSelectors): Promise<SimpleMessageInput[]>
   }
 }
 
-async function takeAway() {
+interface Announce { to: string }
+interface OverlayInfo { from: string; to: string; title?: string | null; count?: number }
+
+/** Mount (or update) Ferry's progress card in a shadow root, so page styles never leak in or out. */
+let overlayHost: HTMLElement | null = null;
+let overlayTimer: ReturnType<typeof setTimeout> | undefined;
+let overlayKey = '';
+function showOverlay(m: Omit<OverlayModel, 'closeLabel' | 'brandIcon'>, lang: Lang, autoHideMs = 0) {
+  const key = JSON.stringify(m);
+  if (overlayHost?.isConnected && key === overlayKey) return; // retries re-send the same state
+  overlayKey = key;
+  if (!overlayHost || !overlayHost.isConnected) {
+    overlayHost = document.createElement('ferry-overlay');
+    overlayHost.attachShadow({ mode: 'open' });
+    document.documentElement.appendChild(overlayHost);
+  }
+  const root = overlayHost.shadowRoot!;
+  root.innerHTML = `<style>${OVERLAY_CSS}</style>${overlayHtml({ ...m, closeLabel: S.ovClose[lang], brandIcon: browser.runtime.getURL('/icon/48.png' as never) })}`;
+  root.querySelector<HTMLElement>('[data-act="close"]')!.onclick = hideOverlay;
+  clearTimeout(overlayTimer);
+  if (autoHideMs > 0) overlayTimer = setTimeout(hideOverlay, autoHideMs);
+}
+function hideOverlay() {
+  clearTimeout(overlayTimer);
+  overlayHost?.remove();
+  overlayHost = null;
+  overlayKey = '';
+}
+const pIcon = (id: string) => ({ name: platformById(id)?.name.zh ?? id, icon: browser.runtime.getURL(`/${platformById(id)?.icon ?? 'icon/48.png'}` as never) });
+const pName = (id: string, lang: Lang) => platformById(id)?.name[lang] ?? id;
+
+async function takeAway(announce?: Announce) {
+  const lang = await getLang();
+  const here = adapters.find((a) => a.matches(location.href))?.id ?? '';
+  const route = announce ? { from: pIcon(here), to: pIcon(announce.to) } : {};
+  if (announce) {
+    showOverlay({ tone: 'busy', title: S.ovTaking[lang], sub: cleanTitle(document.title) ?? undefined, ...route, steps: [
+      { label: S.stepRead[lang], state: 'active' }, { label: S.stepPack[lang], state: 'wait' }, { label: S.stepPlace[lang](pName(announce.to, lang)), state: 'wait' },
+    ] }, lang);
+  }
+  const r = await takeAwayInner();
+  if (announce) {
+    if (r.ok) {
+      const ok = r as any;
+      showOverlay({ tone: 'ok', title: S.ovTaken[lang](pName(announce.to, lang)), sub: ok.manifest?.title ?? undefined, ...route, steps: [
+        { label: S.stepRead[lang], state: 'done', right: `${ok.manifest.messageCount}` },
+        { label: S.stepPack[lang], state: 'done', right: fmtSize(ok.archiveBytes) },
+        { label: S.stepPlace[lang](pName(announce.to, lang)), state: 'active' },
+      ] }, lang, 5000);
+    } else {
+      showOverlay({ tone: 'err', title: S.ovTakeFailed[lang], ...route, steps: [{ label: S.stepRead[lang], state: 'fail' }], foot: (r as any).error }, lang, 15000);
+    }
+  }
+  return r;
+}
+
+async function takeAwayInner() {
   const url = location.href;
   const adapter = adapters.find((a) => a.matches(url));
   if (!adapter) return { ok: false, error: 'unsupported site' };
@@ -129,21 +180,58 @@ async function takeAway() {
     lastCaptureWarnings = [];
     const conv = await adapter.extract({ url, fetchFn: fetch.bind(window), domScrape } as never);
     conv.manifest.exportedAt = new Date().toISOString();
-    if (!conv.manifest.title) conv.manifest.title = pageTitle();
+    if (!conv.manifest.title) conv.manifest.title = cleanTitle(document.title);
     if (conv.messages.length === 0) {
       // Never store or hand over an empty archive: a 0-message capture means the read failed.
       return { ok: false, error: S.zeroCaptured[await getLang()] };
     }
+    const approxTokens = conversationTokens(conv);
     // Current conversation plus a short history, so a new capture no longer discards the last one.
-    await saveCapture(browser.storage.local as never, conv);
+    await saveCapture(browser.storage.local as never, conv, undefined, approxTokens);
     // chatgpt/claude use the platform's internal API; grok/deepseek/kimi try it first with DOM fallback;
     // doubao/yuanbao/gemini are DOM-scrape only and cannot see branches or tool calls.
     const apiCapable = API_CAPABLE.includes(adapter.id);
     const report = buildPreservationReport(conv, { branchCapable: apiCapable, toolCallsCapable: apiCapable });
-    return { ok: true, manifest: conv.manifest, branchCount: conv.branches.length, platform: adapter.id, rawIncluded: conv.raw !== undefined, archiveBytes: createZip(buildArchiveEntries(conv)).length, warnings: lastCaptureWarnings.length ? lastCaptureWarnings : undefined, report: { fields: report.fields, totals: report.totals, messages: report.messages } };
+    return { ok: true, manifest: conv.manifest, branchCount: conv.branches.length, platform: adapter.id, approxTokens, rawIncluded: conv.raw !== undefined, archiveBytes: createZip(buildArchiveEntries(conv)).length, warnings: lastCaptureWarnings.length ? lastCaptureWarnings : undefined, report: { fields: report.fields, totals: report.totals, messages: report.messages } };
   } catch (e) {
     return { ok: false, error: String(e) };
   }
+}
+
+function continueSteps(info: OverlayInfo, lang: Lang, place: 'active' | 'done' | 'fail') {
+  return [
+    { label: S.stepRead[lang], state: 'done' as const, right: info.count ? `${info.count}` : undefined },
+    { label: S.stepPack[lang], state: 'done' as const },
+    { label: S.stepPlace[lang](pName(info.to, lang)), state: place },
+    { label: S.stepSend[lang], state: place === 'done' ? ('active' as const) : ('wait' as const) },
+  ];
+}
+
+async function showContinueFail(info: OverlayInfo | undefined, error: string | undefined) {
+  if (!info) return { ok: true };
+  const lang = await getLang();
+  showOverlay({ tone: 'err', title: S.ovFailed[lang](pName(info.to, lang)), sub: info.title ?? undefined, from: pIcon(info.from), to: pIcon(info.to),
+    steps: continueSteps(info, lang, 'fail'), foot: error ?? S.targetNoResponse[lang] }, lang);
+  return { ok: true };
+}
+
+/** Continue, with the progress card when "Open and continue" asked for it. */
+async function continueHere(info?: OverlayInfo) {
+  const lang = await getLang();
+  const base = info ? { sub: info.title ?? undefined, from: pIcon(info.from), to: pIcon(info.to) } : null;
+  if (info && base) showOverlay({ tone: 'busy', title: S.ovFerrying[lang](pName(info.to, lang)), ...base, steps: continueSteps(info, lang, 'active'), foot: S.ovNeverSends[lang] }, lang);
+  const r: any = await continueInner();
+  if (info && base) {
+    const placed = r.ok || r.archiveUploaded || r.promptPlaced;
+    if (placed && !r.uploadFailed && r.ok) {
+      showOverlay({ tone: 'ok', title: S.ovDone[lang](pName(info.to, lang)), ...base, steps: continueSteps(info, lang, 'done'), foot: continueOutcome(r, lang) }, lang, 15000);
+    } else if (r.fatal || r.uploadFailed || placed) {
+      showOverlay({ tone: r.uploadFailed && r.promptPlaced ? 'ok' : 'err', title: r.uploadFailed && r.promptPlaced ? S.ovDone[lang](pName(info.to, lang)) : S.ovFailed[lang](pName(info.to, lang)), ...base,
+        steps: continueSteps(info, lang, r.promptPlaced ? 'done' : 'fail'), foot: continueOutcome(r, lang) }, lang);
+    }
+    // Nothing placed and not fatal: the page is still loading; the background retries and keeps the card busy.
+  }
+  return r;
 }
 
 /**
@@ -171,7 +259,7 @@ async function exportArchive(includeRaw: boolean) {
   }
 }
 
-async function continueHere() {
+async function continueInner() {
   const url = location.href;
   const adapter = adapters.find((a) => a.matches(url));
   if (!adapter) return { ok: false, error: 'unsupported site' };
