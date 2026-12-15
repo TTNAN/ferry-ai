@@ -59,7 +59,12 @@ export const S = {
   current: { zh: '当前', en: 'current' },
   recentPicked: { zh: '已切换到这段对话，继续和导出都会用它。', en: 'Switched to this capture. Continue and Export now use it.' },
   recentGone: { zh: '这段对话的存档已被清理，请重新带走。', en: 'That capture was cleared. Take the chat again.' },
-  localOnly: { zh: '纯本地 · 不上传任何服务器', en: 'Local only · nothing leaves your browser' },
+  localOnly: { zh: '本地处理 · 无 Ferry 服务器 · 不自动发送', en: 'Processed locally. No Ferry servers. You control sending.' },
+  uploadNotice: {
+    zh: '提醒：目标 AI 网站可能在附件放进来时就立即上传，即使你还没点发送。Ferry 不会替你点发送，也不会把对话传到 Ferry 自己的服务器（Ferry 没有服务器）。',
+    en: 'Heads-up: the target AI site may upload a file as soon as it is attached, even before you press send. Ferry never presses send and never sends your chat to a Ferry server (there is none).',
+  },
+  ovPartial: { zh: (n: string) => `已放进 ${n}，有内容没带上`, en: (n: string) => `Placed in ${n}, some items did not make it` },
 
   // receipt
   verified: { zh: '已捕获并校验', en: 'Captured & verified' },
@@ -211,4 +216,26 @@ export function continueOutcome(r: { ok?: boolean; uploadFailed?: boolean; forma
   if (r.formatUsed === 'paste') return S.pasteDone[lang];
   if (r.formatUsed === 'transcript-md' || r.formatUsed === 'transcript-txt') return S.transcriptDone[lang];
   return S.archiveReady[lang];
+}
+
+/** One line on what reached the target page, for the in-page card. */
+export function deliveryLine(
+  c: { messagesRead: number; messagesPlaced: number; attachmentsTotal: number; attachmentsSaved: number; delivered: number; pending: number; failed: number; excluded: number },
+  r: { target: { format: string | null; draftKept: boolean; promptPlaced: boolean } },
+  lang: Lang,
+): string {
+  const zh = lang === 'zh';
+  const parts: string[] = [];
+  parts.push(zh ? `已读取 ${c.messagesRead} 条消息，放入 ${c.messagesPlaced} 条。` : `Read ${c.messagesRead} messages, placed ${c.messagesPlaced}.`);
+  if (c.attachmentsTotal) {
+    parts.push(zh ? `附件 ${c.attachmentsTotal} 个：已保存 ${c.attachmentsSaved}，目标页已显示 ${c.delivered}` : `${c.attachmentsTotal} file(s): ${c.attachmentsSaved} saved, ${c.delivered} shown on the page`);
+    if (c.pending) parts[parts.length - 1] += zh ? `，待确认 ${c.pending}` : `, ${c.pending} pending`;
+    if (c.failed) parts[parts.length - 1] += zh ? `，未交付 ${c.failed}` : `, ${c.failed} not delivered`;
+    if (c.excluded) parts[parts.length - 1] += zh ? `，已排除 ${c.excluded}` : `, ${c.excluded} left out`;
+    parts[parts.length - 1] += zh ? '。' : '.';
+  }
+  if (r.target.format === 'paste') parts.push(zh ? '以文本放入输入框（附件无法随文本交付）。' : 'Placed as text (files cannot travel as text).');
+  if (r.target.draftKept) parts.push(zh ? '输入框原有草稿已保留在上方。' : 'Your existing draft was kept above it.');
+  parts.push(zh ? '检查后自己点发送。' : 'Review it and press send yourself.');
+  return parts.join(' ');
 }

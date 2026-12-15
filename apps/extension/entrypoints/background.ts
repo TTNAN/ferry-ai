@@ -1,24 +1,39 @@
 import { browser } from 'wxt/browser';
-import { continueRetry, type ContinueResult } from '../lib/open-continue';
-import { PLATFORMS, MATCH_PATTERNS, DEFAULT_TARGET, platformById, platformByUrl } from '../lib/platforms';
-import { markFerried } from '../lib/history';
-import { S, langFrom, type Lang } from '../lib/strings';
+import type { Conversation } from '@ferry/core';
+import { FerryStore, IdbBackend, migrateLegacy, type HistoryRecord } from '@ferry/storage';
+import { JobStore, applySelection, lengthInfo, reportOutcome, toFerryError, type SelectionSpec, type TransferJob, type TransferReport, type FerryError, isFull, conversationTokens } from '@ferry/transfer';
+import { applyRedactions, scanConversation, type Decision } from '@ferry/privacy';
+import { memoryContext, type MemorySet } from '@ferry/storage';
+import { PLATFORMS, MATCH_PATTERNS, platformById, platformByUrl } from '../lib/platforms';
+import { parseToBackground, type CaptureReply, type DeliverReply, type ToBackground } from '../lib/messages';
+import { readSettings, writeSettings, pushRecent, defaultTarget, resolvedLang } from '../lib/settings';
+import { S, type Lang } from '../lib/strings';
 
-// Ferry runs entirely in the browser. No backend, no telemetry.
-// The popup closes as soon as a new tab takes focus, so "Open and continue"
-// is carried out here: open the target, wait for it to load, then ask its
-// content script to continue (it shows a progress card on the page). The
-// outcome is also kept for the popup to show next time.
-// The keyboard shortcut and the right-click menu run the whole
-// take-and-go here too, since no popup is open for them.
+/**
+ * The background runs every transfer as its own job (see @ferry/transfer
+ * JobStore): it reads the chat in the source tab, stores it in IndexedDB,
+ * freezes a snapshot for the job, opens the target, and hands that one
+ * snapshot to that one tab. The popup closes as soon as a new tab takes
+ * focus, so the job runs here; the popup and the pages follow it through
+ * storage. No server, no telemetry: nothing here talks to the network except
+ * the file fetch for Google's file hosts (host permission) on request.
+ */
 
-interface Ferry {
-  from: string;
-  to: string;
-  title?: string | null;
-  count?: number;
-  /** The capture's conversation id, to note where it went. */
-  id?: string;
+export interface JobSnapshot {
+  conv: Conversation;
+  recordId: string;
+  preface?: string;
+  partial?: boolean;
+  sourceTotals?: { messages: number; attachments: number; attachmentsRead: number; branches: number };
+  includeRaw?: boolean;
+}
+
+const store = new FerryStore(new IdbBackend());
+const jobs = new JobStore<JobSnapshot>(browser.storage.local as never);
+const kv = browser.storage.local as never;
+
+async function lang(): Promise<Lang> {
+  return resolvedLang(await readSettings(kv), browser.i18n?.getUILanguage?.());
 }
 
 /** A generated file served from another domain (host permission): the bytes as base64, or null. */
@@ -36,94 +51,257 @@ async function fetchBytes(url: string): Promise<{ b64: string; type: string } | 
   }
 }
 
-async function getLang(): Promise<Lang> {
-  const { ferryLang } = await browser.storage.local.get('ferryLang');
-  return langFrom(browser.i18n?.getUILanguage?.(), ferryLang);
+let booted: Promise<void> | null = null;
+/** Once per service-worker life: move 0.1.x data, fail stale jobs, sweep old ones, apply retention. */
+function boot(): Promise<void> {
+  booted ??= (async () => {
+    try { await migrateLegacy(browser.storage.local as never, store); } catch { /* recorded in meta; retried next start */ }
+    try { await jobs.recover(); await jobs.sweep(); } catch { /* storage hiccup: next boot */ }
+    try {
+      const s = await readSettings(kv);
+      await store.applyRetention(s.retention, await jobs.busyCaptures(), s.sessionStart || undefined);
+    } catch { /* retention retried on the next start */ }
+  })();
+  return booted;
 }
 
 export default defineBackground(() => {
-  browser.runtime.onMessage.addListener((msg: any) => {
-    if (msg?.type === 'ferry:open-and-continue' && typeof msg.platform === 'string') {
-      void openAndContinue(msg.ferry as Ferry);
-      return Promise.resolve({ ok: true });
-    }
-    if (msg?.type === 'ferry:fetch-bytes' && typeof msg.url === 'string' && /^https:\/\/([^/]*(googleusercontent\.com|usercontent\.google\.com)|lh3\.google\.com)\//.test(msg.url)) {
-      return fetchBytes(msg.url);
-    }
-    return undefined;
+  browser.runtime.onMessage.addListener((raw: unknown, sender: { tab?: { id?: number } }) => {
+    const msg = parseToBackground(raw);
+    if (!msg) return undefined;
+    return handle(msg, sender.tab?.id).catch((e) => ({ ok: false, error: toFerryError(e) }));
   });
 
-  browser.runtime.onInstalled.addListener(() => void buildMenus());
-  browser.runtime.onStartup?.addListener(() => void buildMenus());
-  browser.storage.onChanged.addListener((changes) => {
-    if ('ferryLang' in changes) void buildMenus();
+  browser.runtime.onInstalled.addListener(() => { void buildMenus(); void boot(); });
+  browser.runtime.onStartup?.addListener(async () => {
+    await writeSettings(kv, { sessionStart: Date.now() });
+    void buildMenus();
+    void boot();
   });
+  browser.storage.onChanged.addListener((changes) => {
+    if ('ferrySettings' in changes) void buildMenus();
+  });
+  browser.tabs.onRemoved.addListener((tabId) => void jobs.onTabClosed(tabId));
 
   browser.contextMenus?.onClicked.addListener((info, tab) => {
     const id = String(info.menuItemId);
     if (!id.startsWith('ferry-go:') || tab?.id === undefined) return;
-    void takeAndGo(tab.id, tab.url ?? '', id.slice('ferry-go:'.length));
+    void startFromTab(tab.id, id.slice('ferry-go:'.length));
   });
 
   browser.commands?.onCommand.addListener(async (command) => {
     if (command !== 'ferry-go') return;
     const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-    if (tab?.id === undefined || !platformByUrl(tab.url)) return;
-    const { ferryTarget } = await browser.storage.local.get('ferryTarget');
-    const to = typeof ferryTarget === 'string' && platformById(ferryTarget) ? ferryTarget : DEFAULT_TARGET;
-    await takeAndGo(tab.id, tab.url ?? '', to);
+    const here = platformByUrl(tab?.url);
+    if (tab?.id === undefined || !here) return;
+    await startFromTab(tab.id, defaultTarget(await readSettings(kv), here.id));
   });
+
+  void boot();
 });
+
+async function handle(msg: ToBackground, tabId: number | undefined): Promise<unknown> {
+  await boot();
+  switch (msg.type) {
+    case 'ferry:fetch-bytes':
+      return fetchBytes(msg.url);
+    case 'ferry:capture': {
+      const r = await capture(msg.sourceTabId);
+      return r.ok ? { ok: true, record: r.record, reply: r.reply } : { ok: false, error: r.error };
+    }
+    case 'ferry:start':
+      return startFromTab(msg.sourceTabId, msg.target, msg.selection, msg.skipLengthCheck);
+    case 'ferry:start-record':
+      return startRecord(msg);
+    case 'ferry:cancel': {
+      const job = await jobs.cancel(msg.jobId);
+      return { ok: Boolean(job) };
+    }
+    case 'ferry:retry': {
+      const old = await jobs.get(msg.jobId);
+      const job = await jobs.retry(msg.jobId);
+      if (!old || !job) return { ok: false, error: { code: 'SNAPSHOT_MISSING' } };
+      let reuse: number | undefined;
+      if (old.targetTabId !== undefined) {
+        try { await browser.tabs.get(old.targetTabId); reuse = old.targetTabId; } catch { reuse = undefined; }
+      }
+      void runDelivery(job, reuse);
+      return { ok: true, jobId: job.id };
+    }
+    case 'ferry:claim':
+      return jobs.claim(msg.jobId, tabId, msg.platform);
+    case 'ferry:report':
+      return finishJob(msg.jobId, msg.report, msg.error);
+  }
+}
 
 /** Right-click on any supported chat page: "Ferry: take this chat to…" with one entry per platform. */
 async function buildMenus() {
   if (!browser.contextMenus) return;
-  const lang = await getLang();
+  const l = await lang();
   await browser.contextMenus.removeAll();
-  browser.contextMenus.create({ id: 'ferry-go', title: S.menuParent[lang], contexts: ['page', 'selection'], documentUrlPatterns: MATCH_PATTERNS });
+  browser.contextMenus.create({ id: 'ferry-go', title: S.menuParent[l], contexts: ['page', 'selection'], documentUrlPatterns: MATCH_PATTERNS });
   for (const p of PLATFORMS) {
-    browser.contextMenus.create({ id: `ferry-go:${p.id}`, parentId: 'ferry-go', title: p.name[lang], contexts: ['page', 'selection'], documentUrlPatterns: MATCH_PATTERNS });
+    browser.contextMenus.create({ id: `ferry-go:${p.id}`, parentId: 'ferry-go', title: p.name[l], contexts: ['page', 'selection'], documentUrlPatterns: MATCH_PATTERNS });
   }
 }
 
-/** Shortcut / menu path: take the chat in this tab (the page shows progress), then open the target. */
-async function takeAndGo(tabId: number, url: string, to: string) {
-  const from = platformByUrl(url)?.id ?? '';
-  let r: any;
+/** Ask the source tab to read its chat, then move the staged capture into IndexedDB. */
+async function capture(tabId: number, announce?: { to: string }): Promise<{ ok: true; record: HistoryRecord; reply: CaptureReply } | { ok: false; error: FerryError }> {
+  let reply: CaptureReply;
   try {
-    r = await browser.tabs.sendMessage(tabId, { type: 'ferry:take-away', announce: { to } });
-  } catch {
-    return; // no content script on this page
+    reply = (await browser.tabs.sendMessage(tabId, { type: 'ferry:take-away', announce })) as CaptureReply;
+  } catch (e) {
+    return { ok: false, error: { code: 'TARGET_NOT_READY', detail: toFerryError(e).detail } };
   }
-  if (!r?.ok) return; // the page already shows why
-  await browser.storage.local.set({ ferryTarget: to });
-  await openAndContinue({ from, to, title: r.manifest?.title ?? null, count: r.manifest?.messageCount, id: r.manifest?.conversationId });
+  if (!reply?.ok || !reply.stageKey) return { ok: false, error: reply?.error ?? { code: 'CAPTURE_FAILED' } };
+  const got = await browser.storage.local.get(reply.stageKey);
+  const conv = got[reply.stageKey] as Conversation | undefined;
+  await browser.storage.local.remove(reply.stageKey);
+  if (!conv) return { ok: false, error: { code: 'CAPTURE_FAILED', detail: 'staged capture missing' } };
+  try {
+    const record = await store.saveCapture(conv, { approxTokens: reply.approxTokens, partial: reply.partial });
+    await browser.storage.local.set({ ferryCurrent: record.id });
+    return { ok: true, record, reply };
+  } catch (e) {
+    return { ok: false, error: toFerryError(e, 'STORAGE_FULL') };
+  }
 }
 
-async function openAndContinue(f: Ferry) {
-  const p = platformById(f.to);
-  if (!p) return;
-  const tab = await browser.tabs.create({ url: p.newChatUrl, active: true });
-  const tabId = tab.id;
-  if (tabId === undefined) return;
-  const overlay = { from: f.from, to: f.to, title: f.title ?? null, count: f.count };
-  await waitForComplete(tabId);
-  const result: ContinueResult = await continueRetry({
-    send: () => browser.tabs.sendMessage(tabId, { type: 'ferry:continue', overlay }),
-    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-  });
-  const nothingPlaced = !result.ok && !result.archiveUploaded && !result.promptPlaced && !result.uploadFailed && !result.fatal;
-  if (nothingPlaced) {
-    const lang = await getLang();
-    try {
-      await browser.tabs.sendMessage(tabId, { type: 'ferry:overlay-fail', overlay, error: result.error === 'target page did not respond' ? S.targetNoResponse[lang] : result.error });
-    } catch { /* page never answered; the popup shows it next time */ }
+/**
+ * Main button, shortcut, right-click: read, then transfer. A long chat stops
+ * here and opens the length check (the same screen the popup shows), so every
+ * entry point goes through one check.
+ */
+async function startFromTab(tabId: number, target: string, selection?: SelectionSpec, skipLengthCheck = false) {
+  const c = await capture(tabId, { to: target });
+  if (!c.ok) return c;
+  const settings = await readSettings(kv);
+  if (!skipLengthCheck && settings.lengthCheck && isFull(selection)) {
+    const conv = await store.load(c.record.id);
+    if (conv && lengthInfo(conv).level !== 'ok') {
+      await openLengthCheck(c.record.id, target);
+      return { ok: true, needsConfirm: true, recordId: c.record.id };
+    }
   }
-  const { ferryConversation } = await browser.storage.local.get('ferryConversation');
-  const id = f.id ?? (ferryConversation as any)?.manifest?.conversationId;
-  if (id && (result.ok || result.promptPlaced)) await markFerried(browser.storage.local as never, id, f.to);
-  await browser.storage.local.set({ ferryLastContinue: { at: Date.now(), platform: f.to, result } });
+  return startRecord({ type: 'ferry:start-record', recordId: c.record.id, target, selection });
 }
+
+async function openLengthCheck(recordId: string, target: string) {
+  const url = browser.runtime.getURL(`/app.html#/transfer?record=${encodeURIComponent(recordId)}&target=${encodeURIComponent(target)}` as never);
+  try {
+    await browser.windows.create({ url, type: 'popup', width: 440, height: 720 });
+  } catch {
+    await browser.tabs.create({ url });
+  }
+}
+
+async function startRecord(msg: Extract<ToBackground, { type: 'ferry:start-record' }>) {
+  const p = platformById(msg.target);
+  if (!p) return { ok: false, error: { code: 'UNSUPPORTED_PLATFORM' } };
+  const record = await store.record(msg.recordId);
+  const full = await store.load(msg.recordId);
+  if (!record || !full) return { ok: false, error: { code: 'SNAPSHOT_MISSING' } };
+  let { conv } = applySelection(full, msg.selection ?? { mode: 'all' });
+  if (msg.redact && Object.keys(msg.redact).length) {
+    const s = await readSettings(kv);
+    const findings = scanConversation(conv, { customWords: s.customSensitiveWords });
+    conv = applyRedactions(conv, findings, msg.redact as Record<string, Decision>, 'keep').conv;
+  }
+  const settings = await readSettings(kv);
+  const l = resolvedLang(settings, browser.i18n?.getUILanguage?.());
+  const memoryId = msg.memorySetId === undefined ? settings.defaultMemorySet : msg.memorySetId;
+  let preface = '';
+  if (memoryId) {
+    const set = (await store.list<MemorySet>('memory')).find((m) => m.id === memoryId);
+    if (set) preface = memoryContext(set.items, l);
+  }
+  if (msg.intro?.trim()) preface = [msg.intro.trim(), preface].filter(Boolean).join('\n\n');
+  const snapshot: JobSnapshot = {
+    conv,
+    recordId: record.id,
+    preface: preface || undefined,
+    partial: record.partial,
+    includeRaw: settings.includeRawOnPlace,
+    sourceTotals: {
+      messages: full.messages.length,
+      attachments: full.messages.reduce((n, m) => n + m.attachments.length, 0),
+      attachmentsRead: full.messages.reduce((n, m) => n + m.attachments.filter((a) => a.archivePath).length, 0),
+      branches: full.branches.length,
+    },
+  };
+  const job = await jobs.create({
+    captureId: record.id,
+    sourcePlatform: record.platform,
+    targetPlatform: p.id,
+    snapshot,
+    title: record.title,
+    messageCount: conv.messages.length,
+    attachmentCount: conv.messages.reduce((n, m) => n + m.attachments.length, 0),
+    status: 'packing',
+  });
+  await writeSettings(kv, { recentTargets: pushRecent(settings.recentTargets, p.id) });
+  // "Keep no history": the job holds its own frozen copy, so the record can go now.
+  if (settings.retention === 'none') await store.remove([record.id]).catch(() => undefined);
+  void runDelivery(job, msg.targetTabId);
+  return { ok: true, jobId: job.id, tokens: conversationTokens(conv) };
+}
+
+/** Open (or reuse) the target tab and ask it, patiently, to take the job. */
+async function runDelivery(job: TransferJob, reuseTabId?: number) {
+  const p = platformById(job.targetPlatform)!;
+  let tabId = reuseTabId;
+  try {
+    if (tabId === undefined) {
+      const tab = await browser.tabs.create({ url: p.newChatUrl, active: true });
+      tabId = tab.id;
+    }
+    if (tabId === undefined) throw new Error('no tab');
+    await jobs.bindTarget(job.id, tabId);
+    await waitForComplete(tabId);
+  } catch (e) {
+    await jobs.fail(job.id, toFerryError(e, 'TARGET_NOT_READY'));
+    return;
+  }
+  const overlay = { from: job.sourcePlatform, to: job.targetPlatform, title: job.title, count: job.messageCount };
+  const deadline = Date.now() + 45_000;
+  let last: DeliverReply | undefined;
+  await sleep(reuseTabId === undefined ? 1500 : 200);
+  while (Date.now() < deadline) {
+    const cur = await jobs.get(job.id);
+    if (!cur || cur.status === 'cancelled' || cur.status === 'failed' || cur.status === 'ready') return;
+    try {
+      last = (await browser.tabs.sendMessage(tabId, { type: 'ferry:deliver', jobId: job.id, overlay })) as DeliverReply;
+    } catch {
+      last = undefined; // the content script is not listening yet
+    }
+    if (last && last.status !== 'not-ready') return; // done, refused or error: the page reports through ferry:report
+    await sleep(1500);
+  }
+  const code = last?.status === 'not-ready' && last.reason === 'signed-out' ? 'NOT_LOGGED_IN' : last?.status === 'not-ready' && last.reason === 'composer' ? 'COMPOSER_NOT_FOUND' : 'TARGET_NOT_READY';
+  await jobs.fail(job.id, { code });
+  try { await browser.tabs.sendMessage(tabId, { type: 'ferry:overlay-fail', overlay, code }); } catch { /* the popup shows it */ }
+}
+
+async function finishJob(jobId: string, report: TransferReport | undefined, error: FerryError | undefined) {
+  const job = await jobs.get(jobId);
+  if (!job) return { ok: false };
+  if (!report) {
+    await jobs.fail(jobId, error ?? { code: 'UNKNOWN' });
+    await store.markTransferred(job.captureId, job.targetPlatform, 'failed').catch(() => undefined);
+    return { ok: true };
+  }
+  const outcome = reportOutcome(report);
+  if (outcome === 'failed') await jobs.fail(jobId, report.target.error ?? { code: 'UNKNOWN' }, report);
+  else {
+    await jobs.update(jobId, { status: 'verifying' });
+    await jobs.finish(jobId, report);
+  }
+  await store.markTransferred(job.captureId, job.targetPlatform, outcome, report).catch(() => undefined);
+  return { ok: true, outcome };
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function waitForComplete(tabId: number, timeoutMs = 30_000): Promise<void> {
   return new Promise((resolve) => {
@@ -137,6 +315,6 @@ function waitForComplete(tabId: number, timeoutMs = 30_000): Promise<void> {
     };
     const timer = setTimeout(done, timeoutMs);
     browser.tabs.onUpdated.addListener(listener);
-    browser.tabs.get(tabId).then((t) => { if (t.status === 'complete') done(); }).catch(() => {});
+    browser.tabs.get(tabId).then((t) => { if (t.status === 'complete') done(); }).catch(done);
   });
 }
