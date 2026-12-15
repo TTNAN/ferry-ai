@@ -150,16 +150,31 @@ def run():
         def tab_id(url_prefix):
             return sw.evaluate("async (u) => (await chrome.tabs.query({url: u + '*'}))[0]?.id", url_prefix)
 
+        def fix_tabs():
+            # Tabs the extension opens are created before Playwright attaches its routing, so their
+            # first load goes to the (blocked) network. Load them again now that routing is on.
+            broken = [pg for pg in ctx.pages if pg.url.startswith('chrome-error://')]
+            if not broken:
+                return
+            urls = sw.evaluate("async () => (await chrome.tabs.query({})).map(t => t.url || t.pendingUrl)")
+            known = {pg.url for pg in ctx.pages}
+            wanted = [u for u in urls if u and u.startswith('https://') and u not in known]
+            for pg, u in zip(broken, wanted):
+                try:
+                    pg.goto(u)
+                except Exception:
+                    pass
+
         def wait_job(job_id, ms=40_000):
-            return ctl.evaluate("""async ([id, ms]) => {
-              const end = Date.now() + ms;
-              while (Date.now() < end) {
-                const j = (await chrome.storage.local.get('ferryJob:' + id))['ferryJob:' + id];
-                if (j && ['ready', 'failed', 'cancelled'].includes(j.status)) return j;
-                await new Promise(r => setTimeout(r, 300));
-              }
-              return (await chrome.storage.local.get('ferryJob:' + id))['ferryJob:' + id];
-            }""", [job_id, ms])
+            import time
+            end = time.time() + ms / 1000
+            while time.time() < end:
+                fix_tabs()
+                j = ctl.evaluate("async (id) => (await chrome.storage.local.get('ferryJob:' + id))['ferryJob:' + id]", job_id)
+                if j and j['status'] in ('ready', 'failed', 'cancelled'):
+                    return j
+                ctl.wait_for_timeout(400)
+            return ctl.evaluate("async (id) => (await chrome.storage.local.get('ferryJob:' + id))['ferryJob:' + id]", job_id)
 
         def send(msg):
             return ctl.evaluate('(m) => chrome.runtime.sendMessage(m)', msg)
