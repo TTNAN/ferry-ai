@@ -22,6 +22,8 @@ export * from './transcript.js';
 export * from './preservation.js';
 export * from './pick-file-input.js';
 export * from './scroll-collect.js';
+export * from './exporters.js';
+export * from './reader.js';
 
 export interface AttachmentRef {
   id: string;
@@ -38,6 +40,8 @@ export interface AttachmentRef {
   /** Why the bytes cannot be carried, when the source itself says so (e.g. the
    *  platform removed the file). Shown in the receipt instead of the generic note. */
   missingReason?: string;
+  /** The user left this file out of this transfer (selection). Listed, never sent. */
+  excluded?: boolean;
 }
 
 export interface Message {
