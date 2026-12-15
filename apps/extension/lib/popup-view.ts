@@ -385,7 +385,7 @@ export const RECEIPT_CSS = `
 .rc-wait{margin:0 0 12px;font-size:12.5px;color:var(--tx2);line-height:1.55}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(64px,1fr));gap:1px;background:var(--line);border-radius:12px;overflow:hidden;margin:4px 0 14px}
 .st{background:var(--card);padding:10px 10px 9px}
-.st-v{font-size:15px;font-weight:650;letter-spacing:-.01em}.st.warn .st-v{color:var(--warn)}
+.st-v{font-size:15px;font-weight:650;letter-spacing:-.01em;white-space:nowrap}.st.warn .st-v{color:var(--warn)}
 .st-l{font-size:11px;color:var(--tx3);margin-top:1px}
 .stages{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:10px}
 .sg{display:grid;grid-template-columns:20px 1fr;gap:10px;align-items:start}
@@ -409,6 +409,7 @@ export const RECEIPT_CSS = `
 
 export const POPUP_CSS = `${BASE_CSS}${ROUTE_CSS}${RECEIPT_CSS}
 body{width:392px}
+.pop .stats{grid-template-columns:repeat(3,1fr)}
 .pop{width:392px;min-height:200px;max-height:600px;display:flex;flex-direction:column;background:var(--bg)}
 .hd{display:flex;align-items:center;justify-content:space-between;padding:12px 14px 10px 18px;border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:7px}.brand b{font-size:14.5px;letter-spacing:-.02em}.brand .zh{font-size:13px;color:var(--tx2)}

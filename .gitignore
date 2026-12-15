@@ -6,3 +6,4 @@ dist/
 tools/harness/ferry-harness.js
 apps/extension/test/.bundles/
 tools/screenshots/.shots/
+tools/docs/.platform-table.mjs
