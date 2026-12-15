@@ -103,7 +103,11 @@ PAGES = {
 def run():
     R = {}
     with tempfile.TemporaryDirectory() as prof, sync_playwright() as p:
-        ctx = p.chromium.launch_persistent_context(prof, channel='chromium', headless=True, args=[f'--disable-extensions-except={EXT}', f'--load-extension={EXT}'], accept_downloads=True, viewport={'width': 1200, 'height': 800})
+        ctx = p.chromium.launch_persistent_context(prof, channel='chromium', headless=True, args=[f'--disable-extensions-except={EXT}', f'--load-extension={EXT}',
+            # No real network, ever: a tab the extension opens before Playwright's routes attach must not
+            # reach the real chatgpt.com/claude.ai (CI has internet; this sandbox does not, which is why the
+            # bug only showed in CI). It gets an error page instead, which fix_tabs() reloads through the mocks.
+            '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'], accept_downloads=True, viewport={'width': 1200, 'height': 800})
         downloads = []
         ctx.on('page', lambda pg: pg.on('download', lambda d: downloads.append(d.suggested_filename)))
 
