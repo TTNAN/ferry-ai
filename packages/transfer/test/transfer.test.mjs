@@ -312,3 +312,113 @@ test('errors: every code has both languages and a fix; details are redacted', ()
   assert.equal(toFerryError(new Error('Could not establish connection. Receiving end does not exist.')).code, 'TARGET_NOT_READY');
   assert.equal(errorText({ code: 'UPLOAD_REJECTED' }, 'zh').retryable, true);
 });
+
+// ---------------------------------------------------------------- 0.3: data lifecycle, cancellation, recovery
+
+test('lifecycle: with no history kept, the frozen copy is deleted the moment the job ends (done, failed or cancelled)', async () => {
+  const kv = memKV();
+  const store = new JobStore(kv, () => 1, ids);
+  const mk = async (id) => store.create({ captureId: id, sourcePlatform: 'chatgpt', targetPlatform: 'claude', snapshot: await conv(id), keepSnapshot: false });
+  const a = await mk('A'); const b = await mk('B'); const c = await mk('C');
+  await store.bindTarget(a.id, 1);
+  assert.equal((await store.claim(a.id, 1, 'claude')).ok, true);
+  await store.finish(a.id, { ok: 1 });
+  await store.fail(b.id, { code: 'NETWORK' });
+  await store.cancel(c.id);
+  for (const j of [a, b, c]) assert.equal(kv.store.has(`ferrySnap:${j.id}`), false, `snapshot of ${j.captureId} left behind`);
+  // Retry has nothing to work from, and says so instead of inventing data.
+  assert.equal(await store.retry(b.id), undefined);
+  // With the default (keep), the copy stays for Retry.
+  const d = await store.create({ captureId: 'D', sourcePlatform: 'chatgpt', targetPlatform: 'claude', snapshot: await conv('D') });
+  await store.cancel(d.id);
+  assert.equal(kv.store.has(`ferrySnap:${d.id}`), true);
+});
+
+test('lifecycle: purge by record removes only those jobs; purge all leaves no snapshot; running jobs become cancelled tombstones', async () => {
+  const kv = memKV();
+  const store = new JobStore(kv, () => 5, ids);
+  const a = await store.create({ captureId: 'A', sourcePlatform: 'chatgpt', targetPlatform: 'claude', snapshot: await conv('A'), status: 'packing' });
+  const b = await store.create({ captureId: 'B', sourcePlatform: 'chatgpt', targetPlatform: 'claude', snapshot: await conv('B') });
+  const c = await store.create({ captureId: 'C', sourcePlatform: 'chatgpt', targetPlatform: 'claude', snapshot: await conv('C') });
+  assert.equal((await store.finish(a.id, {})).status, 'ready');
+  await store.bindTarget(c.id, 7);
+  assert.equal((await store.claim(c.id, 7, 'claude')).ok, true); // C is mid-delivery
+  const r1 = await store.purge(new Set(['A']));
+  assert.deepEqual(r1.removed, [a.id]);
+  assert.equal(kv.store.has(`ferryJob:${a.id}`), false);
+  assert.equal(kv.store.has(`ferrySnap:${b.id}`), true);
+  const r2 = await store.purge();
+  assert.deepEqual(new Set(r2.cancelled), new Set([b.id, c.id]));
+  assert.equal([...kv.store.keys()].filter((k) => k.startsWith('ferrySnap:')).length, 0);
+  // The page still working on C learns it was cancelled (not "missing"), and its late report changes nothing.
+  assert.equal(await store.alive(c.id), false);
+  assert.equal((await store.get(c.id)).status, 'cancelled');
+  assert.equal((await store.get(c.id)).title, null);
+  assert.equal((await store.finish(c.id, { late: true })).status, 'cancelled');
+});
+
+test('cancel: a late success report never overrides cancelled', async () => {
+  const store = new JobStore(memKV(), () => 1, ids);
+  const j = await store.create({ captureId: 'A', sourcePlatform: 'chatgpt', targetPlatform: 'claude', snapshot: await conv('A') });
+  await store.bindTarget(j.id, 3);
+  await store.claim(j.id, 3, 'claude');
+  await store.cancel(j.id);
+  const after = await store.finish(j.id, { version: 1 });
+  assert.equal(after.status, 'cancelled');
+  assert.equal(after.report, undefined);
+});
+
+test('cancel: an aborted delivery uploads and types nothing more, and says what already reached the page', async () => {
+  const c = await conv('A', 4, [{ name: 'notes.md', bytes: new TextEncoder().encode('# hi') }]);
+  const p = page({ accept: '.md,.txt' });
+  const ctl = new AbortController();
+  // Cancel arrives right after the first upload was handed over.
+  const realUpload = p.hooks.upload;
+  p.hooks.upload = async (...a) => { const r = await realUpload(...a); ctl.abort(); return r; };
+  await assert.rejects(deliver(c, p.hooks, { signal: ctl.signal }), (e) => e.code === 'TRANSFER_CANCELLED' && e.progress.filesSubmitted.length >= 1 && e.progress.textPlaced === false);
+  assert.equal(p.log.placed, null);
+});
+
+test('cancel: the background saying "not alive" stops delivery before anything is placed', async () => {
+  const c = await conv('A');
+  const p = page();
+  const ctl = new AbortController();
+  await assert.rejects(deliver(c, p.hooks, { signal: ctl.signal, alive: async () => false }), (e) => e.code === 'TRANSFER_CANCELLED' && e.progress.filesSubmitted.length === 0);
+  assert.equal(p.log.uploads.length, 0);
+  assert.equal(p.log.placed, null);
+});
+
+test('recovery: unclaimed jobs resume, claimed ones become "check the tab" (never re-run), stale ones time out', async () => {
+  let now = 1_000;
+  const kv = memKV();
+  const s1 = new JobStore(kv, () => now, ids);
+  const fresh = await s1.create({ captureId: 'F', sourcePlatform: 'chatgpt', targetPlatform: 'claude', snapshot: await conv('F'), status: 'packing' });
+  const opened = await s1.create({ captureId: 'O', sourcePlatform: 'chatgpt', targetPlatform: 'claude', snapshot: await conv('O') });
+  await s1.bindTarget(opened.id, 4);
+  const claimed = await s1.create({ captureId: 'C', sourcePlatform: 'chatgpt', targetPlatform: 'claude', snapshot: await conv('C') });
+  await s1.bindTarget(claimed.id, 5);
+  await s1.claim(claimed.id, 5, 'claude');
+  const old = await s1.create({ captureId: 'S', sourcePlatform: 'chatgpt', targetPlatform: 'claude', snapshot: await conv('S') });
+  now += 30_000;
+  await s1.update(fresh.id, {}); await s1.update(opened.id, {});
+  // `old` did not move for 4 minutes; restart.
+  now += 4 * 60_000 - 30_000;
+  await s1.update(fresh.id, {}); await s1.update(opened.id, {}); await s1.update(claimed.id, {});
+  const s2 = new JobStore(kv, () => now, ids);
+  const r = await s2.recover();
+  assert.deepEqual(new Set(r.resumable.map((j) => j.id)), new Set([fresh.id, opened.id]));
+  assert.deepEqual(r.uncertain, [claimed.id]);
+  assert.deepEqual(r.timedOut, [old.id]);
+  const u = await s2.get(claimed.id);
+  assert.equal(u.status, 'failed');
+  assert.equal(u.error.code, 'VERIFICATION_UNKNOWN');
+  assert.equal(u.uncertain, true);
+  // A resumed job can still be claimed exactly once.
+  assert.equal((await s2.claim(opened.id, 4, 'claude')).ok, true);
+  assert.equal((await s2.claim(opened.id, 4, 'claude')).ok, false);
+  // A restart with no snapshot left (deleted by a purge) does not resume a ghost.
+  const g = await s2.create({ captureId: 'G', sourcePlatform: 'chatgpt', targetPlatform: 'claude', snapshot: await conv('G') });
+  kv.store.delete(`ferrySnap:${g.id}`);
+  const r2 = await new JobStore(kv, () => now, ids).recover();
+  assert.deepEqual(r2.timedOut, [g.id]);
+});

@@ -16,6 +16,8 @@ EXT = os.path.join(ROOT, 'apps/extension/.output/chrome-mv3')
 FIX = os.path.join(ROOT, 'packages/adapter-gemini/test/fixtures')
 
 
+DIAG = os.environ.get('FERRY_E2E_DIAG', '/tmp/ferry-e2e-diag')
+
 def png(w=64, h=64):
     raw = b''.join(b'\x00' + b'\xff\x80\x00' * w for _ in range(h))
     chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
@@ -152,16 +154,13 @@ def run():
 
         def fix_tabs():
             # Tabs the extension opens are created before Playwright attaches its routing, so their
-            # first load goes to the (blocked) network. Load them again now that routing is on.
-            broken = [pg for pg in ctx.pages if pg.url.startswith('chrome-error://')]
-            if not broken:
-                return
-            urls = sw.evaluate("async () => (await chrome.tabs.query({})).map(t => t.url || t.pendingUrl)")
-            known = {pg.url for pg in ctx.pages}
-            wanted = [u for u in urls if u and u.startswith('https://') and u not in known]
-            for pg, u in zip(broken, wanted):
+            # first load goes to the (blocked) network and shows Chrome's error page. Reloading the
+            # error page retries the same tab's own URL, now through the routes. (An earlier version
+            # re-navigated broken pages to "missing" URLs in list order, which could load one job's
+            # target URL into another job's tab when three tabs opened at once.)
+            for pg in [pg for pg in ctx.pages if pg.url.startswith('chrome-error://')]:
                 try:
-                    pg.goto(u)
+                    pg.reload(wait_until='domcontentloaded')
                 except Exception:
                     pass
 
@@ -176,9 +175,54 @@ def run():
                 ctl.wait_for_timeout(400)
             return ctl.evaluate("async (id) => (await chrome.storage.local.get('ferryJob:' + id))['ferryJob:' + id]", job_id)
 
+        def diag(name, pg, job, why):
+            # Save what a failing check saw: screenshot, URL, job state (no conversation text).
+            os.makedirs(DIAG, exist_ok=True)
+            info = {'why': why, 'job': job and {k: job.get(k) for k in ('id', 'status', 'error', 'targetPlatform', 'targetTabId')},
+                    'pages': [x.url for x in ctx.pages]}
+            if pg:
+                info['url'] = pg.url
+                try:
+                    pg.screenshot(path=f'{DIAG}/{name}.png')
+                    info['composer_present'] = pg.evaluate("!!document.getElementById('composer')")
+                    info['ready_state'] = pg.evaluate('document.readyState')
+                except Exception as e:
+                    info['screenshot_error'] = str(e)[:200]
+            json.dump(info, open(f'{DIAG}/{name}.json', 'w'), indent=1)
+            return info
+
+        def read_target(name, url, job, tries=2):
+            # Wait for the target tab's page and its composer explicitly; on failure keep diagnostics
+            # and retry once after re-running the tab fix (a controlled retry, not a skip).
+            for attempt in range(tries):
+                fix_tabs()
+                pg = next((x for x in ctx.pages if x.url.startswith(url)), None)
+                if pg:
+                    try:
+                        pg.wait_for_selector('#composer', state='attached', timeout=10_000)
+                        pg.wait_for_function("() => Array.isArray(window.__files)", timeout=5_000)
+                        comp = pg.evaluate("(() => { const c = document.getElementById('composer'); return c.tagName === 'TEXTAREA' ? c.value : c.innerText; })()")
+                        files = pg.evaluate('window.__files')
+                        entry = {'composer': comp, 'files': [f['name'] for f in files]}
+                        zips = [f for f in files if f['name'].endswith('.zip')]
+                        if zips:
+                            z = zipfile.ZipFile(io.BytesIO(base64.b64decode(zips[0]['b64'])))
+                            entry['zip'] = z.namelist()
+                            entry['zip_text'] = ' '.join(z.read(n).decode('utf-8', 'ignore') for n in z.namelist() if n.startswith('messages/'))
+                        pg.screenshot(path=f'/tmp/ferry-e2e-{name}.png')
+                        return entry
+                    except Exception as e:
+                        info = diag(f'{name}-attempt{attempt}', pg, job, f'composer not readable: {str(e)[:160]}')
+                else:
+                    info = diag(f'{name}-attempt{attempt}', None, job, 'no tab with the target URL')
+                print(f'[e2e] {name}: {info["why"]} (url={info.get("url")}, job={info["job"]}); retrying' if attempt + 1 < tries else f'[e2e] {name}: giving up', flush=True)
+                ctl.wait_for_timeout(1500)
+            return {'error': info}
+
         def send(msg):
             return ctl.evaluate('(m) => chrome.runtime.sendMessage(m)', msg)
 
+        print('[e2e] section 1', flush=True)
         # 1. Three transfers at once: A (Yuanbao) -> ChatGPT, B (Gemini page) -> Claude, C (Yuanbao) -> DeepSeek.
         srcs = [('https://yuanbao.tencent.com/chat/a1', 'chatgpt'), ('https://gemini.google.com/app/abc123', 'claude'), ('https://yuanbao.tencent.com/chat/c1', 'deepseek')]
         pages = [open_src(u) for u, _ in srcs]
@@ -188,25 +232,13 @@ def run():
         jobs = [wait_job(s.get('jobId')) if s.get('jobId') else None for s in starts]
         R['concurrent_jobs'] = [{'status': j and j['status'], 'error': j and j.get('error'), 'title': j and j['title'], 'target': j and j['targetPlatform'], 'format': j and (j.get('report') or {}).get('target', {}).get('format')} for j in jobs]
         got = {}
-        for name, url in [('chatgpt', 'https://chatgpt.com/'), ('claude', 'https://claude.ai/'), ('deepseek', 'https://chat.deepseek.com/')]:
-            pg = next((x for x in ctx.pages if x.url.startswith(url)), None)
-            if not pg:
-                got[name] = None
-                continue
-            comp = pg.evaluate("(() => { const c = document.getElementById('composer'); return c.value !== undefined && c.tagName === 'TEXTAREA' ? c.value : c.innerText; })()")
-            files = pg.evaluate('window.__files')
-            entry = {'composer': comp, 'files': [f['name'] for f in files]}
-            zips = [f for f in files if f['name'].endswith('.zip')]
-            if zips:
-                z = zipfile.ZipFile(io.BytesIO(base64.b64decode(zips[0]['b64'])))
-                entry['zip'] = z.namelist()
-                entry['zip_text'] = ' '.join(z.read(n).decode('utf-8', 'ignore') for n in z.namelist() if n.startswith('messages/'))
-            got[name] = entry
-            pg.screenshot(path=f'/tmp/ferry-e2e-{name}.png')
+        for (name, url), job in zip([('chatgpt', 'https://chatgpt.com/'), ('claude', 'https://claude.ai/'), ('deepseek', 'https://chat.deepseek.com/')], jobs):
+            got[name] = read_target(name, url, job)
         R['targets'] = got
         for pg in pages:
             pg.close()
 
+        print('[e2e] section 2', flush=True)
         # 2. Zip refused by type: Kimi gets a Markdown transcript plus files alongside.
         g = open_src('https://gemini.google.com/app/0000000000000abc')
         s = send({'type': 'ferry:start', 'sourceTabId': tab_id('https://gemini.google.com/app/0000000000000abc'), 'target': 'kimi'})
@@ -215,6 +247,7 @@ def run():
         R['kimi'] = {'start': s, 'status': j and j['status'], 'report': j and j.get('report'), 'files': kp and [f['name'] for f in kp.evaluate('window.__files')]}
         g.close()
 
+        print('[e2e] section 3', flush=True)
         # 3. The site rejects the upload (Doubao mock shows 上传失败): text fallback, files undelivered.
         a = open_src('https://yuanbao.tencent.com/chat/a2')
         s = send({'type': 'ferry:start', 'sourceTabId': tab_id('https://yuanbao.tencent.com/chat/a2'), 'target': 'doubao'})
@@ -223,6 +256,7 @@ def run():
         R['doubao'] = {'status': j and j['status'], 'report': j and j.get('report'), 'composer': dp and dp.evaluate("document.getElementById('composer').innerText")}
         a.close()
 
+        print('[e2e] section 4', flush=True)
         # 4. A long chat stops at the length check (a window opens), nothing is delivered.
         l = open_src('https://yuanbao.tencent.com/chat/long')
         before = len(ctx.pages)
@@ -238,6 +272,7 @@ def run():
             check_page.close()
         l.close()
 
+        print('[e2e] section 5', flush=True)
         # 5. Retry a finished job reuses its frozen snapshot; claim twice is refused.
         first = R['concurrent_starts'][0].get('jobId')
         r = send({'type': 'ferry:retry', 'jobId': first})
@@ -248,10 +283,47 @@ def run():
             R['retry']['retryOf'] = jj and jj.get('retryOf')
         R['claim_again'] = send({'type': 'ferry:claim', 'jobId': first, 'platform': 'chatgpt'})
 
+        print('[e2e] section 6', flush=True)
         # 6. History in IndexedDB.
         R['history'] = ctl.evaluate("""async () => new Promise((ok) => { const o = indexedDB.open('ferry'); o.onsuccess = () => { const tx = o.result.transaction(['records', 'blobs'], 'readonly'); const a = tx.objectStore('records').getAll(); const b = tx.objectStore('blobs').count(); tx.oncomplete = () => ok({records: a.result.map(r => ({id: r.id, msgs: r.messageCount, lastTarget: r.lastTarget, outcome: r.lastOutcome})), blobs: b.result}); }; })""")
         R['downloads'] = downloads
 
+        print('[e2e] section 6b', flush=True)
+        # 6b. Cancel right after start: the job stays cancelled, the page is refused, a late report changes nothing.
+        cx = open_src('https://yuanbao.tencent.com/chat/a1')
+        s = send({'type': 'ferry:start', 'sourceTabId': tab_id('https://yuanbao.tencent.com/chat/a1'), 'target': 'claude'})
+        cancel = send({'type': 'ferry:cancel', 'jobId': s.get('jobId')}) if s.get('jobId') else None
+        ctl.wait_for_timeout(5000)
+        fix_tabs()
+        ctl.wait_for_timeout(3000)
+        jc = ctl.evaluate("async (id) => (await chrome.storage.local.get('ferryJob:' + id))['ferryJob:' + id]", s.get('jobId'))
+        late = send({'type': 'ferry:report', 'jobId': s.get('jobId'), 'report': {'version': 1, 'source': {}, 'archive': {}, 'target': {'platform': 'claude', 'attachments': [], 'tried': [], 'fileState': 'none', 'promptPlaced': True, 'format': 'paste'}}})
+        jc2 = ctl.evaluate("async (id) => (await chrome.storage.local.get('ferryJob:' + id))['ferryJob:' + id]", s.get('jobId'))
+        R['cancel'] = {'start': s, 'cancel': cancel, 'status': jc and jc['status'], 'claimed': jc and jc.get('claimedAt'), 'after_late_report': jc2 and jc2['status'], 'claim': send({'type': 'ferry:claim', 'jobId': s.get('jobId'), 'platform': 'claude'})}
+        cx.close()
+
+        print('[e2e] section 6c', flush=True)
+        # 6c. "Keep no history": the transfer works, then no conversation copy is left anywhere.
+        sw.evaluate("async () => { const k = 'ferrySettings'; const cur = (await chrome.storage.local.get(k))[k] || {}; await chrome.storage.local.set({[k]: {...cur, retention: 'none'}}); }")
+        nh = open_src('https://yuanbao.tencent.com/chat/c1')
+        s = send({'type': 'ferry:start', 'sourceTabId': tab_id('https://yuanbao.tencent.com/chat/c1'), 'target': 'deepseek'})
+        jn = wait_job(s.get('jobId'))
+        left = ctl.evaluate("async (id) => { const all = await chrome.storage.local.get(null); return {snap: ('ferrySnap:' + id) in all, stages: Object.keys(all).filter(k => k.startsWith('ferryStage:')).length}; }", s.get('jobId'))
+        rec = ctl.evaluate("""async () => new Promise((ok) => { const o = indexedDB.open('ferry'); o.onsuccess = () => { const r = o.result.transaction('records').objectStore('records').get('yuanbao:c1'); r.onsuccess = () => ok(!!r.result); }; })""")
+        R['no_history'] = {'status': jn and jn['status'], 'snapshot_left': left['snap'], 'stages_left': left['stages'], 'record_left': rec}
+        sw.evaluate("async () => { const k = 'ferrySettings'; const cur = (await chrome.storage.local.get(k))[k] || {}; await chrome.storage.local.set({[k]: {...cur, retention: '30d'}}); }")
+        nh.close()
+
+        print('[e2e] section 6d', flush=True)
+        # 6d. "Clear transfer history": no record, text, file, search entry or transfer copy is left; projects stay.
+        ctl.evaluate("""async () => new Promise((ok) => { const o = indexedDB.open('ferry'); o.onsuccess = () => { const tx = o.result.transaction('projects', 'readwrite'); tx.objectStore('projects').put({id: 'p-e2e', name: 'Keep me', recordIds: []}, 'p-e2e'); tx.oncomplete = () => ok(true); }; })""")
+        R['purge'] = send({'type': 'ferry:purge', 'scope': 'history'})
+        R['after_purge'] = ctl.evaluate("""async () => { const all = await chrome.storage.local.get(null);
+          const db = await new Promise((ok) => { const o = indexedDB.open('ferry'); o.onsuccess = () => ok(o.result); });
+          const count = (st) => new Promise((ok) => { const r = db.transaction(st).objectStore(st).count(); r.onsuccess = () => ok(r.result); });
+          return { snapshots: Object.keys(all).filter(k => k.startsWith('ferrySnap:')).length, records: await count('records'), idbSnapshots: await count('snapshots'), blobs: await count('blobs'), search: await count('search'), projects: await count('projects') }; }""")
+
+        print('[e2e] section 7', flush=True)
         # 7. Screenshots of the extension pages.
         for route, name in [('#/history', 'history'), ('#/settings', 'settings'), ('#/projects', 'projects'), ('#/viewer', 'viewer'), ('#/tools', 'tools'), ('#/memory', 'memory')]:
             pg = ctx.new_page()
@@ -305,4 +377,10 @@ if __name__ == '__main__':
     recs = out['history']['records']
     check(len(recs) >= 5 and any(r['lastTarget'] == 'claude' for r in recs), 'history is stored in IndexedDB with where each chat went (%d records)' % len(recs))
     check(out['downloads'] == [], 'no real download was triggered while reading Gemini file cards')
+    c = out['cancel']
+    check(c['status'] == 'cancelled' and c['after_late_report'] == 'cancelled' and c['claim'].get('code') == 'TRANSFER_CANCELLED', 'a cancelled transfer stays cancelled: the page is refused and a late report changes nothing')
+    nh = out['no_history']
+    check(nh['status'] == 'ready' and not nh['snapshot_left'] and nh['stages_left'] == 0 and not nh['record_left'], 'with "keep no history" the transfer works and no copy of the chat is left behind')
+    ap = out['after_purge']
+    check(out['purge'].get('ok') and ap['snapshots'] == 0 and ap['records'] == 0 and ap['idbSnapshots'] == 0 and ap['blobs'] == 0 and ap['search'] == 0 and ap['projects'] >= 1, 'clearing history leaves no record, text, file, search entry or transfer copy, and keeps projects (%s)' % ap)
     sys.exit(0 if ok else 1)

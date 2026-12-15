@@ -206,8 +206,21 @@ export class FerryStore {
     await this.db.batch(ops);
   }
 
+  /** Every history record, its full text, its files and its search entry. Projects, memory and presets stay. */
   async clearHistory(): Promise<void> {
     for (const s of ['records', 'snapshots', 'search', 'blobs'] as const) await this.db.clear(s);
+  }
+
+  /** Everything Ferry keeps in IndexedDB, including projects, memory sets and presets. Only the schema marker stays. */
+  async wipeAll(): Promise<void> {
+    await this.clearHistory();
+    for (const s of ['projects', 'memory', 'presets'] as const) await this.db.clear(s);
+  }
+
+  /** What `wipeAll` would remove, for the confirmation screen. */
+  async inventory(): Promise<{ records: number; files: number; fileBytes: number; projects: number; memory: number; presets: number }> {
+    const u = await this.usage();
+    return { records: u.records, files: u.files, fileBytes: u.fileBytes, projects: (await this.list('projects')).length, memory: (await this.list('memory')).length, presets: (await this.list('presets')).length };
   }
 
   /**

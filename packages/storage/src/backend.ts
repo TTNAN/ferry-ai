@@ -70,11 +70,21 @@ function req<T>(r: IDBRequest<T>): Promise<T> {
 
 /** IndexedDB, one object store per collection, out-of-line string keys. */
 export class IdbBackend implements Backend {
-  private db: Promise<IDBDatabase>;
+  private conn: Promise<IDBDatabase> | null = null;
 
-  constructor(private idb: IDBFactory = indexedDB, name = DB_NAME) {
-    this.db = new Promise((ok, bad) => {
-      const open = this.idb.open(name, DB_VERSION);
+  /** Opens the database on first use, so creating a store at module load never touches IndexedDB (build tools import entrypoints in Node). */
+  constructor(private idb?: IDBFactory, private name = DB_NAME) {}
+
+  private get db(): Promise<IDBDatabase> {
+    this.conn ??= this.open();
+    return this.conn;
+  }
+
+  private open(): Promise<IDBDatabase> {
+    const idb = this.idb ?? indexedDB;
+    const name = this.name;
+    return new Promise((ok, bad) => {
+      const open = idb.open(name, DB_VERSION);
       open.onupgradeneeded = () => {
         const db = open.result;
         // Version 1: every collection. Later versions add stores here, never drop data in place.

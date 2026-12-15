@@ -65,6 +65,23 @@ export interface TransferJob {
   report?: unknown;
   /** The job this one retries, if any. */
   retryOf?: string;
+  /**
+   * Keep the frozen copy after the job ends, so Retry works (default). False when the user keeps no
+   * history: the copy is deleted the moment the job finishes, fails or is cancelled.
+   */
+  keepSnapshot?: boolean;
+  /** Set by recovery when the outcome cannot be known (the page may already hold the files). */
+  uncertain?: boolean;
+}
+
+/** What `recover()` found after a service-worker restart. */
+export interface Recovery {
+  /** Not yet handed to a page: safe to continue (open the tab / ask it to deliver again). */
+  resumable: TransferJob[];
+  /** A page already claimed it; it may have uploaded. Not retried automatically: the user checks the tab. */
+  uncertain: string[];
+  /** Did not move within the timeout. */
+  timedOut: string[];
 }
 
 export interface KV {
@@ -145,6 +162,7 @@ export class JobStore<S = unknown> {
     attachmentCount?: number;
     status?: JobStatus;
     retryOf?: string;
+    keepSnapshot?: boolean;
   }): Promise<TransferJob> {
     return this.serial(async () => {
       const t = this.now();
@@ -162,6 +180,7 @@ export class JobStore<S = unknown> {
         messageCount: input.messageCount ?? 0,
         attachmentCount: input.attachmentCount ?? 0,
         ...(input.retryOf ? { retryOf: input.retryOf } : {}),
+        ...(input.keepSnapshot === false ? { keepSnapshot: false } : {}),
       };
       const frozen = JSON.parse(JSON.stringify(input.snapshot)) as S;
       const ids = await this.index();
@@ -181,6 +200,8 @@ export class JobStore<S = unknown> {
     if (patch.status && !canTransition(job.status, patch.status)) return job;
     const next: TransferJob = { ...job, ...patch, updatedAt: this.now() };
     await this.kv.set({ [jobKey(id)]: next });
+    // A job that ends without permission to keep its copy drops it now, not at the next sweep.
+    if (next.status !== job.status && TERMINAL.has(next.status) && next.keepSnapshot === false) await this.kv.remove([snapKey(id)]);
     return next;
   }
 
@@ -223,6 +244,12 @@ export class JobStore<S = unknown> {
     return this.update(id, { status: 'cancelled', error: { code: 'TRANSFER_CANCELLED' } });
   }
 
+  /** Is this job still allowed to act? Content scripts ask before each step that touches the page. */
+  async alive(id: string): Promise<boolean> {
+    const j = await this.get(id);
+    return !!j && !TERMINAL.has(j.status);
+  }
+
   /** A new job on the same frozen snapshot, for Retry. */
   async retry(id: string, targetPlatform?: string): Promise<TransferJob | undefined> {
     const job = await this.get(id);
@@ -238,6 +265,7 @@ export class JobStore<S = unknown> {
       attachmentCount: job.attachmentCount,
       status: 'packing',
       retryOf: id,
+      keepSnapshot: job.keepSnapshot,
     });
   }
 
@@ -252,19 +280,56 @@ export class JobStore<S = unknown> {
     return (await this.list()).find((j) => j.targetTabId === tabId && !TERMINAL.has(j.status));
   }
 
-  /** After a service-worker restart: fail jobs that have not moved within the timeout, return the live ones. */
-  async recover(timeoutMs = JOB_TIMEOUT_MS): Promise<{ timedOut: string[]; live: TransferJob[] }> {
+  /**
+   * After a service-worker restart. Jobs no page has claimed yet are resumable: nothing reached a
+   * target, so continuing cannot upload twice. Claimed jobs may already have placed files on the
+   * target page, so they are never re-run automatically: they end as failed with VERIFICATION_UNKNOWN
+   * and `uncertain`, and the UI asks the user to look at that tab. Anything that has not moved within
+   * the timeout fails with TRANSFER_TIMEOUT.
+   */
+  async recover(timeoutMs = JOB_TIMEOUT_MS): Promise<Recovery> {
     const t = this.now();
-    const timedOut: string[] = [];
-    const live: TransferJob[] = [];
+    const out: Recovery = { resumable: [], uncertain: [], timedOut: [] };
     for (const j of await this.list()) {
       if (TERMINAL.has(j.status)) continue;
-      if (t - j.updatedAt > timeoutMs) {
+      if (j.claimedAt) {
+        await this.update(j.id, { status: 'failed', error: { code: 'VERIFICATION_UNKNOWN' }, uncertain: true });
+        out.uncertain.push(j.id);
+      } else if (t - j.updatedAt > timeoutMs || (await this.snapshot(j.id)) === undefined) {
         await this.fail(j.id, { code: 'TRANSFER_TIMEOUT' });
-        timedOut.push(j.id);
-      } else live.push(j);
+        out.timedOut.push(j.id);
+      } else out.resumable.push(j);
     }
-    return { timedOut, live };
+    return out;
+  }
+
+  /**
+   * Delete jobs and their frozen copies. `captureIds` limits it to jobs started from those history
+   * records; without it every job goes. Running jobs are cancelled first, so a page that already
+   * claimed one stops at its next check, and a late report cannot bring it back.
+   */
+  purge(captureIds?: Set<string>): Promise<{ removed: string[]; cancelled: string[] }> {
+    return this.serial(async () => {
+      const ids = await this.index();
+      const got = ids.length ? await this.kv.get(ids.map(jobKey)) : {};
+      const removed: string[] = [];
+      const cancelled: string[] = [];
+      for (const id of ids) {
+        const j = got[jobKey(id)] as TransferJob | undefined;
+        if (j && captureIds && !captureIds.has(j.captureId)) continue;
+        if (j && !TERMINAL.has(j.status)) cancelled.push(id);
+        removed.push(id);
+      }
+      // Keep a tombstone for cancelled running jobs (no snapshot) so their page sees "cancelled", not "missing".
+      const tomb: Record<string, unknown> = {};
+      for (const id of cancelled) {
+        const j = got[jobKey(id)] as TransferJob;
+        tomb[jobKey(id)] = { ...j, status: 'cancelled', error: { code: 'TRANSFER_CANCELLED' }, title: null, report: undefined, updatedAt: this.now() };
+      }
+      await this.kv.remove(removed.flatMap((id) => (cancelled.includes(id) ? [snapKey(id)] : [jobKey(id), snapKey(id)])));
+      await this.kv.set({ ...tomb, [JOBS_INDEX]: ids.filter((id) => !removed.includes(id) || cancelled.includes(id)) });
+      return { removed, cancelled };
+    });
   }
 
   /** Remove finished jobs older than the retention, with their snapshots. Running jobs are never touched. */

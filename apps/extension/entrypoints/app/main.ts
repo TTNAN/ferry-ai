@@ -479,8 +479,13 @@ async function renderSettings(): Promise<string> {
       <div class="usage"><div class="bar"><span style="width:${pct.toFixed(1)}%"></span></div>
       <p class="faint num">${esc(L(`${usage.records} 条记录 · ${usage.files} 个附件（${fmtSize(usage.fileBytes)}，相同文件只存一份）· 对话 ${fmtSize(usage.snapshotBytes)}`, `${usage.records} records · ${usage.files} files (${fmtSize(usage.fileBytes)}, identical files stored once) · chats ${fmtSize(usage.snapshotBytes)}`))}${usage.browser ? ` · ${esc(L(`浏览器已用 ${fmtSize(usage.browser.usage)}`, `browser uses ${fmtSize(usage.browser.usage)}`))}` : ''}</p></div>
       <div class="chips"><button class="btn sm" data-act="hist-export-all">${I.export(14)}${esc(L('导出全部数据', 'Export all data'))}</button><label class="btn sm">${I.upload(14)}${esc(L('导入', 'Import'))}<input type="file" accept=".json" data-act="hist-import" hidden></label></div>
-      <div class="danger-zone"><b>${esc(L('清空全部历史', 'Clear all history'))}</b><p class="faint">${esc(L('永久删除所有对话、附件和回执（项目、记忆和预设保留）。输入“清空”确认。', 'Deletes every chat, file and receipt for good (projects, memory and presets stay). Type CLEAR to confirm.'))}</p>
-        <div class="row2"><input class="input" data-input="s-confirm" placeholder="${esc(L('清空', 'CLEAR'))}" value="${esc(ui.confirmText ?? '')}"><button class="btn danger" data-act="s-clear" ${(ui.confirmText ?? '').trim() === L('清空', 'CLEAR') ? '' : 'disabled'}>${I.trash(14)}${esc(L('永久清空', 'Delete forever'))}</button></div></div>
+      <p class="hint faint">${esc(L('每次迁移会保存一份对话副本，供“重试”使用：选“不保存历史”时，迁移结束即删除；否则保留到下一次清理（最多 24 小时、最近 30 次）。', 'Each transfer keeps a copy of the chat so Retry works. With "Keep nothing" it is deleted as soon as the transfer ends; otherwise it is kept until the next clean-up (at most 24 hours, the last 30 transfers).'))}</p>
+      <div class="danger-zone"><b>${esc(L('清空迁移历史', 'Clear transfer history'))}</b><p class="faint">${esc(L('永久删除所有对话记录、正文、附件、搜索索引和迁移副本；进行中的迁移会被取消。项目、记忆、预设和设置保留。输入“清空”确认。', 'Deletes every chat record, its text, files, search entries and transfer copies for good; running transfers are cancelled. Projects, memory sets, presets and settings stay. Type CLEAR to confirm.'))}</p>
+        <div class="row2"><input class="input" data-input="s-confirm" placeholder="${esc(L('清空', 'CLEAR'))}" value="${esc(ui.confirmText ?? '')}"><button class="btn danger" data-act="s-clear" ${(ui.confirmText ?? '').trim() === L('清空', 'CLEAR') ? '' : 'disabled'}>${I.trash(14)}${esc(L('清空历史', 'Clear history'))}</button></div></div>
+      <div class="danger-zone"><b>${esc(L('删除全部 Ferry 本地数据', 'Delete all Ferry data'))}</b>
+        ${ui.inventory ? `<p class="faint">${esc(L(`将删除：${ui.inventory.records} 条记录、${ui.inventory.files} 个附件（${fmtSize(ui.inventory.fileBytes)}）、${ui.inventory.transfers} 个迁移任务（${ui.inventory.running} 个进行中会被取消）、${ui.inventory.projects} 个项目、${ui.inventory.memory} 组记忆、${ui.inventory.presets} 个预设，以及全部设置。不能恢复。输入“全部删除”确认。`, `This deletes ${ui.inventory.records} records, ${ui.inventory.files} files (${fmtSize(ui.inventory.fileBytes)}), ${ui.inventory.transfers} transfers (${ui.inventory.running} running will be cancelled), ${ui.inventory.projects} projects, ${ui.inventory.memory} memory sets, ${ui.inventory.presets} presets and all settings. It cannot be undone. Type DELETE ALL to confirm.`))}</p>
+        <div class="row2"><input class="input" data-input="s-confirm-all" placeholder="${esc(L('全部删除', 'DELETE ALL'))}" value="${esc(ui.confirmAll ?? '')}"><button class="btn danger" data-act="s-wipe" ${(ui.confirmAll ?? '').trim() === L('全部删除', 'DELETE ALL') ? '' : 'disabled'}>${I.trash(14)}${esc(L('全部删除', 'Delete everything'))}</button><button class="btn sm ghost" data-act="s-wipe-cancel">${esc(L('取消', 'Cancel'))}</button></div>`
+        : `<p class="faint">${esc(L('包括项目、记忆、预设和设置。先看清会删除哪些内容。', 'Includes projects, memory sets, presets and settings. See exactly what goes first.'))}</p><button class="btn sm danger" data-act="s-wipe-show">${esc(L('查看将删除的内容', 'Show what will be deleted'))}</button>`}</div>
     </section>
     <section class="panel"><h3>${esc(L('隐私', 'Privacy'))}</h3><p class="hint">${esc(L('Ferry 在你的浏览器里读取和整理对话；没有 Ferry 服务器、账号或遥测，也不会替你点发送。你选的目标 AI 网站在附件放入时可能立即上传文件——那是目标网站的行为。', 'Ferry reads and packs chats in your browser. There are no Ferry servers, accounts or telemetry, and Ferry never presses send. The target AI site you pick may upload a file the moment it is attached — that is the target site\'s behaviour.'))}</p></section>
   </div>`;
@@ -536,11 +541,11 @@ const acts: Record<string, (el: HTMLElement, ev: Event) => unknown> = {
   again: (el) => transferAgain(el.dataset.id!),
   'export-one': (el) => exportRecord(el.dataset.id!, 'zip'),
   'export-fmt': (el) => exportRecord(el.dataset.id!, el.dataset.fmt!),
-  async 'del-one'(el) { await store.remove([el.dataset.id!]); toast(L('已永久删除', 'Deleted')); if (parseRoute().route === 'view') location.hash = '#/history'; else void render(); },
+  async 'del-one'(el) { await browser.runtime.sendMessage({ type: 'ferry:purge', scope: 'records', ids: [el.dataset.id!] }); toast(L('已永久删除', 'Deleted')); if (parseRoute().route === 'view') location.hash = '#/history'; else void render(); },
   'bulk-clear'() { ui.selected = new Set(); ui.confirmBulk = false; void render(); },
   async 'bulk-delete'() {
     if (!ui.confirmBulk) { ui.confirmBulk = true; return render(); }
-    await store.remove([...ui.selected]); ui.selected = new Set(); ui.confirmBulk = false; toast(L('已永久删除', 'Deleted')); void render();
+    await browser.runtime.sendMessage({ type: 'ferry:purge', scope: 'records', ids: [...ui.selected] }); ui.selected = new Set(); ui.confirmBulk = false; toast(L('已永久删除', 'Deleted')); void render();
   },
   async 'bulk-export'() { const d = await store.exportAll([...ui.selected]); download(`ferry-history-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(d), 'application/json'); },
   async 'bulk-tag'() {
@@ -634,7 +639,10 @@ const acts: Record<string, (el: HTMLElement, ev: Event) => unknown> = {
   async 's-pin'(el) { const id = el.dataset.id!; settings = await writeSettings(kv, { pinned: settings.pinned.includes(id) ? settings.pinned.filter((x) => x !== id) : [...settings.pinned, id] }); void render(); },
   async 's-up'(el) { await moveTarget(el.dataset.id!, -1); },
   async 's-down'(el) { await moveTarget(el.dataset.id!, 1); },
-  async 's-clear'() { await store.clearHistory(); ui.confirmText = ''; toast(L('已清空全部历史', 'All history cleared')); void render(); },
+  async 's-clear'() { await browser.runtime.sendMessage({ type: 'ferry:purge', scope: 'history' }); ui.confirmText = ''; toast(L('已清空迁移历史', 'Transfer history cleared')); void render(); },
+  async 's-wipe-show'() { ui.inventory = await browser.runtime.sendMessage({ type: 'ferry:inventory' }); ui.confirmAll = ''; void render(); },
+  's-wipe-cancel'() { ui.inventory = null; ui.confirmAll = ''; void render(); },
+  async 's-wipe'() { await browser.runtime.sendMessage({ type: 'ferry:purge', scope: 'all' }); ui.inventory = null; ui.confirmAll = ''; toast(L('已删除全部 Ferry 本地数据', 'All Ferry data deleted')); void render(); },
   // tools
   'ho-download'() { download('HANDOFF.md', buildAgentHandoff(ui.handoff, lang), 'text/markdown'); },
   async 'ho-copy'() { await copy(buildAgentHandoff(ui.handoff, lang)); },
@@ -690,6 +698,7 @@ root.addEventListener('input', (ev) => {
     case 'mi-label': ui.mset.items[Number(el.dataset.i)].label = v; break;
     case 'ho': (ui.handoff as Record<string, string>)[el.dataset.k!] = v; later(() => void render(), 400); break;
     case 's-confirm': ui.confirmText = v; later(() => void render(), 80); break;
+    case 's-confirm-all': ui.confirmAll = v; later(() => void render(), 80); break;
     case 'pre': if (el.tagName === 'TEXTAREA' || el.type === 'text') (ui.pre as Record<string, unknown>)[el.dataset.k!] = v; break;
   }
 });

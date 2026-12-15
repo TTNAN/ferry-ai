@@ -36,3 +36,24 @@ Status keys: ⬜ not started · 🟡 in progress · ✅ implemented · 🧪 test
 | CI: zips, docs check, website build, simulated e2e, website checks | ✅ | not yet run on GitHub at time of writing |
 | Real-account verification on all 8 platforms | ⛔ | needs signed-in accounts; checklist in docs/TESTING.md |
 | Store listings, Release | ⛔ | owner decision |
+
+---
+
+## 0.3 round (started 2026-12-15) — status
+
+Honest state at the end of day one. "Done" means code + tests in this branch; nothing here was checked on real AI accounts.
+
+| Item | State | Notes / tests |
+|---|---|---|
+| 3.1 CI e2e failure | **Fixed** | Cause: `fix_tabs()` re-navigated broken tabs to "missing" URLs in list order, so with three tabs opening at once one job's target URL could load in another job's tab, leaving a page without `#composer`. Now the error page is reloaded in place (same tab, same URL). Target reads wait for `#composer` explicitly, save screenshot + URL + job state to `FERRY_E2E_DIAG` on failure (uploaded as a CI artifact) and retry once. Local: 20/20 on simulated pages. |
+| 3.2 data lifecycle | **Done** | `keepSnapshot:false` when history is off: the frozen copy is deleted the moment the job ends. `ferry:purge` (records / history / all) clears IndexedDB records, text, files (ref-counted), search index, transfer jobs and copies, staged captures, legacy keys and `storage.session`; running transfers are cancelled with a tombstone. Settings: "Clear transfer history" vs "Delete all Ferry data" (shows counts, typed confirmation). Stale `ferryStage:*` removed at boot. Unit + e2e tests. |
+| 3.3 cancellation | **Done** | Per-job `AbortController` in the content script, `ferry:abort` from the background, `guardHooks` checks signal + `ferry:alive` before every upload/verify/place; late reports after cancel are ignored. Overlay says what already reached the page (never claims files were taken back). Unit + e2e tests. Still not interruptible: an upload the target site already started. |
+| 3.4 recovery | **Done** | `recover()` → resumable (unclaimed, snapshot present: re-run), uncertain (claimed: failed + `VERIFICATION_UNKNOWN` + `uncertain`, never re-run), timed out. Unit test. UI entry for "check the tab" uses the existing failed-receipt view; a dedicated button is still to do. |
+| 3.5 release config | **Done** | `apps/website/release.json` is the single source; `npm run release:sync` refreshes it from GitHub Releases (stable = non-prerelease with all three zips). Site shows stable v0.1.0 and labels 0.3.0-dev as an unreleased preview with no download. |
+| Website: Deep Ocean hero | **First version** | `apps/website/public/ocean.js`: native WebGL shader sea (6 summed waves, normals, Fresnel, moon glint, fog), contour lines + chart grid following wave height, route with travelled/dashed parts, context particles, wake, arrival ripples, harbour lights; SVG boat placed on the same wave function (heave/roll/pitch); clickable harbours (buttons); auto voyage ChatGPT→Claude→Gemini→DeepSeek→ChatGPT; scroll moves camera and brings dawn at the end; light theme "Morning Voyage"; 3 quality tiers + auto downgrade; reduced-motion still frame; context-lost handling; no-WebGL static art. |
+| Website: scenes 02–06 redesign, 5 demo modes, platform chart map, mobile download panel | **Not done** | Existing sections now float over the sea; content unchanged. |
+| Mobile hero composition | **Needs work** | Works, but the voyage sits small near the horizon on phones. |
+| Extension UI round 2 (popup "More" menu, receipt first screen, progress page, admin polish) | **Not done** | Only the settings data-deletion section changed. |
+| Message-level buttons, Ollama summary, onboarding | **Not done** | |
+| Videos (3 × MP4) | **Not done** | Plan: `window.__ferryOcean.at(t)` (manual clock, `?clock=manual`) for frame-exact capture, then ffmpeg H.264/yuv420p/faststart. |
+| Lighthouse rerun | **Not done** | |

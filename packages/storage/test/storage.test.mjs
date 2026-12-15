@@ -146,3 +146,28 @@ test('memory and project context text', async () => {
   assert.match(md, /## 技术栈\n\nWXT, TypeScript/);
   assert.match(md, /### Plan \(claude\)/);
 });
+
+test('lifecycle: shared files survive deleting one record and go with the last; clear history keeps projects; wipe all keeps only the schema marker', async () => {
+  const s = new FerryStore(new IdbBackend(indexedDB, `w${Math.random()}`));
+  await s.saveCapture(await conv('chatgpt', 'one', { 'same.txt': 'shared bytes' }));
+  await s.saveCapture(await conv('claude', 'two', { 'same.txt': 'shared bytes', 'own.txt': 'mine' }));
+  assert.equal((await s.usage()).files, 2);
+  await s.remove([recordId('chatgpt', 'one')]);
+  assert.equal((await s.usage()).files, 2, 'the shared file is still used by the other record');
+  assert.ok((await s.load(recordId('claude', 'two'))).files);
+  await s.remove([recordId('claude', 'two')]);
+  assert.equal((await s.usage()).files, 0, 'no orphan files');
+  assert.deepEqual(await s.search('hello'), [], 'no orphan search entries');
+
+  await s.saveCapture(await conv('chatgpt', 'three', { 'x.txt': 'x' }));
+  await s.put('projects', newProject('Ferry'));
+  await s.put('memory', { id: 'm1', name: 'Dev', items: [] });
+  await s.setMeta('schemaVersion', 2);
+  await s.clearHistory();
+  const inv = await s.inventory();
+  assert.deepEqual([inv.records, inv.files, inv.projects, inv.memory], [0, 0, 1, 1]);
+  await s.wipeAll();
+  const inv2 = await s.inventory();
+  assert.deepEqual([inv2.records, inv2.files, inv2.projects, inv2.memory, inv2.presets], [0, 0, 0, 0, 0]);
+  assert.equal(await s.meta('schemaVersion'), 2);
+});

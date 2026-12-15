@@ -6,11 +6,26 @@
   const toggle = document.querySelector('[data-theme-toggle]');
   if (toggle) {
     toggle.hidden = false;
+    // Deep Ocean → Morning Voyage → follow the system → Deep Ocean.
+    const order = ['dark', 'light', 'system'];
+    const label = () => { const t = root.dataset.theme || 'dark'; toggle.dataset.mode = t; toggle.setAttribute('aria-label', toggle.dataset['label' + t[0].toUpperCase() + t.slice(1)] || t); };
+    const resolve = (t) => (t === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : t);
+    label();
     toggle.addEventListener('click', () => {
-      const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-      root.dataset.theme = dark ? 'light' : 'dark';
-      localStorage.setItem('ferry-theme', root.dataset.theme);
+      const t = order[(order.indexOf(root.dataset.theme || 'dark') + 1) % order.length];
+      root.dataset.theme = t;
+      root.dataset.themeResolved = resolve(t);
+      try { localStorage.setItem('ferry-theme', t); } catch { /* private mode */ }
+      label();
     });
+    matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (root.dataset.theme === 'system') root.dataset.themeResolved = resolve('system'); });
+  }
+
+  // The voyage layer (harbours, boat) belongs to the hero; hide it once the hero has scrolled away.
+  const voyage = document.querySelector('[data-voyage]');
+  const hero = document.querySelector('.hero');
+  if (voyage && hero && 'IntersectionObserver' in window) {
+    new IntersectionObserver(([e]) => voyage.classList.toggle('away', e.intersectionRatio < 0.35), { threshold: [0, 0.35, 1] }).observe(hero);
   }
 
   // Header hairline once the page scrolls.

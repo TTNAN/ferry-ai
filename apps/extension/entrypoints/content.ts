@@ -1,7 +1,7 @@
 import { defineContentScript } from 'wxt/sandbox';
 import { browser } from 'wxt/browser';
 import { type AttachmentRef, buildPreservationReport, pickFileInput, type Conversation, type DomSelectors, type FileInputLike, type SimpleMessageInput, createZip, buildArchiveEntries, collectFullHistory, captureWarnings, bytesToBase64, refreshAttachmentCounts, hashBytes } from '@ferry/core';
-import { deliver, reportCounts, reportOutcome, errorText, toFerryError, conversationTokens, type DeliveryHooks, type UploadOutcome, type VerifyOutcome, type TransferReport } from '@ferry/transfer';
+import { deliver, TransferCancelled, reportCounts, reportOutcome, errorText, toFerryError, conversationTokens, type DeliveryHooks, type UploadOutcome, type VerifyOutcome, type TransferReport } from '@ferry/transfer';
 import { parseToContent, type CaptureReply, type DeliverReply } from '../lib/messages';
 import { readSettings, resolvedLang, writeSettings } from '../lib/settings';
 import type { JobSnapshot } from './background';
@@ -46,6 +46,7 @@ export default defineContentScript({
       if (msg.type === 'ferry:deliver') return deliverJob(msg.jobId, msg.overlay);
       if (msg.type === 'ferry:overlay-fail') return showDeliverFail(msg.overlay, msg.code);
       if (msg.type === 'ferry:ping') return Promise.resolve({ ok: true });
+      if (msg.type === 'ferry:abort') { controllers.get(msg.jobId)?.abort(); return Promise.resolve({ ok: true }); }
       return undefined;
     });
   },
@@ -485,8 +486,13 @@ function deliverSteps(info: OverlayInfo, lang: Lang, place: 'active' | 'done' | 
 async function showDeliverFail(info: OverlayInfo | undefined, code: string) {
   if (!info) return { ok: true };
   const lang = await getLang();
+  if (code === 'TRANSFER_CANCELLED_PARTIAL') {
+    const foot = lang === 'zh' ? '已取消，没有继续上传或填入。取消前已放进这个页面的附件或文字还在，Ferry 无法替你撤回，不需要的话请手动移除。' : 'Cancelled: nothing more was uploaded or typed. Files or text already placed on this page before you cancelled are still here; Ferry cannot take them back, so remove them if you do not want them.';
+    showOverlay({ tone: 'err', title: lang === 'zh' ? '迁移已取消' : 'Transfer cancelled', sub: info.title ?? undefined, from: pIcon(info.from), to: pIcon(info.to), steps: deliverSteps(info, lang, 'fail'), foot }, lang);
+    return { ok: true };
+  }
   const t = errorText({ code: code as never }, lang);
-  showOverlay({ tone: 'err', title: S.ovFailed[lang](pName(info.to, lang)), sub: info.title ?? undefined, from: pIcon(info.from), to: pIcon(info.to),
+  showOverlay({ tone: 'err', title: code === 'TRANSFER_CANCELLED' ? (lang === 'zh' ? '迁移已取消' : 'Transfer cancelled') : S.ovFailed[lang](pName(info.to, lang)), sub: info.title ?? undefined, from: pIcon(info.from), to: pIcon(info.to),
     steps: deliverSteps(info, lang, 'fail'), foot: `${t.title}. ${t.fix}` }, lang);
   return { ok: true };
 }
@@ -505,6 +511,8 @@ function looksSignedOut(): boolean {
 
 /** Jobs this page is already working on, so a retry message racing the first never uploads twice. */
 const delivering = new Set<string>();
+/** One abort controller per job this page works on; ferry:abort (Cancel in the popup) fires it. */
+const controllers = new Map<string, AbortController>();
 
 async function deliverJob(jobId: string, info?: OverlayInfo): Promise<DeliverReply> {
   if (delivering.has(jobId)) return { status: 'busy' };
@@ -525,7 +533,13 @@ async function deliverJob(jobId: string, info?: OverlayInfo): Promise<DeliverRep
     const firstTime = !settings.uploadNoticeSeen;
     if (info && base) showOverlay({ tone: 'busy', title: S.ovFerrying[lang](pName(info.to, lang)), ...base, steps: deliverSteps(info, lang, 'active'), foot: firstTime ? S.uploadNotice[lang] : S.ovNeverSends[lang] }, lang);
     const snap = claim.snapshot;
-    const report: TransferReport = await deliver(snap.conv, pageHooks(snap.preface), { lang, includeRaw: snap.includeRaw, partial: snap.partial, sourceTotals: snap.sourceTotals });
+    const ctl = new AbortController();
+    controllers.set(jobId, ctl);
+    const alive = async () => {
+      try { return ((await browser.runtime.sendMessage({ type: 'ferry:alive', jobId })) as { alive?: boolean })?.alive !== false; } catch { return true; }
+    };
+    const report: TransferReport = await deliver(snap.conv, pageHooks(snap.preface), { lang, includeRaw: snap.includeRaw, partial: snap.partial, sourceTotals: snap.sourceTotals, signal: ctl.signal, alive });
+    if (ctl.signal.aborted) throw new TransferCancelled({ filesSubmitted: [], textPlaced: report.target.promptPlaced });
     report.target.platform = here;
     if (firstTime && report.target.fileState !== 'none') await writeSettings(browser.storage.local as never, { uploadNoticeSeen: true });
     await browser.runtime.sendMessage({ type: 'ferry:report', jobId, report });
@@ -537,12 +551,21 @@ async function deliverJob(jobId: string, info?: OverlayInfo): Promise<DeliverRep
     }
     return { status: 'done', report };
   } catch (e) {
+    if (e instanceof TransferCancelled) {
+      // Say plainly what already happened: files the page took stay there; Ferry cannot take them back.
+      const p = e.progress;
+      const detail = p.filesSubmitted.length ? `files already attached here: ${p.filesSubmitted.length}` : p.textPlaced ? 'text already placed' : 'nothing placed';
+      try { await browser.runtime.sendMessage({ type: 'ferry:report', jobId, error: { code: 'TRANSFER_CANCELLED', detail } }); } catch { /* already cancelled */ }
+      if (info) await showDeliverFail(info, p.filesSubmitted.length || p.textPlaced ? 'TRANSFER_CANCELLED_PARTIAL' : 'TRANSFER_CANCELLED');
+      return { status: 'error', error: { code: 'TRANSFER_CANCELLED', detail } };
+    }
     const error = toFerryError(e);
     try { await browser.runtime.sendMessage({ type: 'ferry:report', jobId, error }); } catch { /* background gone; the job times out */ }
     if (info) await showDeliverFail(info, error.code);
     return { status: 'error', error };
   } finally {
     delivering.delete(jobId);
+    controllers.delete(jobId);
   }
 }
 

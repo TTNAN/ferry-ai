@@ -116,6 +116,10 @@ export interface DeliveryOptions {
   partial?: boolean;
   /** Messages and attachments the source had before the user's selection. */
   sourceTotals?: { messages: number; attachments: number; attachmentsRead: number; branches: number };
+  /** Cancels the delivery at its next step. */
+  signal?: AbortSignal;
+  /** Asked before each step: is the job still running? */
+  alive?: () => Promise<boolean>;
 }
 
 const EXT: Record<Exclude<DeliveryFormat, 'paste'>, string> = { zip: '.zip', 'transcript-md': '.md', 'transcript-txt': '.txt' };
@@ -176,7 +180,53 @@ export function candidateFormats(inputs: FileInputLike[]): DeliveryFormat[] {
   return out;
 }
 
+/** Thrown at the next checkpoint once a transfer was cancelled. Carries what already reached the page. */
+export class TransferCancelled extends Error {
+  readonly code = 'TRANSFER_CANCELLED' as const;
+  constructor(public readonly progress: { filesSubmitted: string[]; textPlaced: boolean }) {
+    super('transfer cancelled');
+  }
+}
+
+/**
+ * Wrap page hooks so every step that touches the page first checks the signal (and, when given, asks
+ * whether the job is still alive). Once cancelled nothing more is uploaded or typed; files the page
+ * already received stay there and are listed in the error, never reported as taken back.
+ */
+export function guardHooks(hooks: DeliveryHooks, signal: AbortSignal, alive?: () => Promise<boolean>): DeliveryHooks & { progress: { filesSubmitted: string[]; textPlaced: boolean } } {
+  const progress = { filesSubmitted: [] as string[], textPlaced: false };
+  const check = async () => {
+    if (signal.aborted) throw new TransferCancelled(progress);
+    if (alive && !(await alive())) throw new TransferCancelled(progress);
+    if (signal.aborted) throw new TransferCancelled(progress);
+  };
+  return {
+    progress,
+    inputs: () => hooks.inputs(),
+    async upload(file, extras) {
+      await check();
+      const r = await hooks.upload(file, extras);
+      if (r.outcome === 'submitted') progress.filesSubmitted.push(file.name, ...r.extras);
+      return r;
+    },
+    async verify(name) {
+      await check();
+      return hooks.verify(name);
+    },
+    async place(text) {
+      await check();
+      const r = await hooks.place(text);
+      if (r.placed) progress.textPlaced = true;
+      return r;
+    },
+  };
+}
+
 export async function deliver(conv: Conversation, hooks: DeliveryHooks, opts: DeliveryOptions = {}): Promise<TransferReport> {
+  if (opts.signal) {
+    hooks = guardHooks(hooks, opts.signal, opts.alive);
+    if (opts.signal.aborted) throw new TransferCancelled({ filesSubmitted: [], textPlaced: false });
+  }
   const lang = opts.lang ?? 'bi';
   const sendable: Conversation = opts.includeRaw ? conv : { ...conv, raw: undefined };
   const located = locateAttachments(conv);

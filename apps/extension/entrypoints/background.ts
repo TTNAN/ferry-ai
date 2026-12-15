@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import type { Conversation } from '@ferry/core';
 import { FerryStore, IdbBackend, migrateLegacy, type HistoryRecord } from '@ferry/storage';
-import { JobStore, applySelection, lengthInfo, reportOutcome, toFerryError, type SelectionSpec, type TransferJob, type TransferReport, type FerryError, isFull, conversationTokens } from '@ferry/transfer';
+import { JobStore, TERMINAL, applySelection, lengthInfo, reportOutcome, toFerryError, type SelectionSpec, type TransferJob, type TransferReport, type FerryError, isFull, conversationTokens } from '@ferry/transfer';
 import { applyRedactions, scanConversation, type Decision } from '@ferry/privacy';
 import { memoryContext, type MemorySet } from '@ferry/storage';
 import { PLATFORMS, MATCH_PATTERNS, platformById, platformByUrl } from '../lib/platforms';
@@ -56,7 +56,24 @@ let booted: Promise<void> | null = null;
 function boot(): Promise<void> {
   booted ??= (async () => {
     try { await migrateLegacy(browser.storage.local as never, store); } catch { /* recorded in meta; retried next start */ }
-    try { await jobs.recover(); await jobs.sweep(); } catch { /* storage hiccup: next boot */ }
+    try {
+      // Captures staged by a content script that the background never picked up (it restarted mid-way).
+      const all = await browser.storage.local.get(null);
+      const stale = Object.keys(all).filter((k) => k.startsWith('ferryStage:'));
+      if (stale.length) await browser.storage.local.remove(stale);
+      const r = await jobs.recover();
+      // Nothing reached a page yet for these: continue them. Claimed ones are never re-run (see recover()).
+      for (const j of r.resumable) {
+        let reuse: number | undefined;
+        if (j.targetTabId !== undefined) {
+          try { await browser.tabs.get(j.targetTabId); reuse = j.targetTabId; } catch { reuse = undefined; }
+        }
+        void runDelivery(j, reuse);
+      }
+      const s = await readSettings(kv);
+      // With no history kept, finished transfers (title, counts, file names) go after 10 minutes, not a day.
+      await jobs.sweep(s.retention === 'none' ? 10 * 60_000 : undefined);
+    } catch { /* storage hiccup: next boot */ }
     try {
       const s = await readSettings(kv);
       await store.applyRetention(s.retention, await jobs.busyCaptures(), s.sessionStart || undefined);
@@ -115,8 +132,21 @@ async function handle(msg: ToBackground, tabId: number | undefined): Promise<unk
       return startRecord(msg);
     case 'ferry:cancel': {
       const job = await jobs.cancel(msg.jobId);
-      return { ok: Boolean(job) };
+      // Tell the page working on it to stop before its next upload or typing.
+      if (job?.targetTabId !== undefined) {
+        try { await browser.tabs.sendMessage(job.targetTabId, { type: 'ferry:abort', jobId: msg.jobId }); } catch { /* page gone or not started */ }
+      }
+      return { ok: job?.status === 'cancelled', status: job?.status };
     }
+    case 'ferry:alive':
+      return { alive: await jobs.alive(msg.jobId) };
+    case 'ferry:inventory': {
+      const inv = await store.inventory();
+      const js = await jobs.list();
+      return { ...inv, transfers: js.length, running: js.filter((j) => !TERMINAL.has(j.status)).length };
+    }
+    case 'ferry:purge':
+      return purge(msg.scope, msg.ids);
     case 'ferry:retry': {
       const old = await jobs.get(msg.jobId);
       const job = await jobs.retry(msg.jobId);
@@ -239,6 +269,8 @@ async function startRecord(msg: Extract<ToBackground, { type: 'ferry:start-recor
     messageCount: conv.messages.length,
     attachmentCount: conv.messages.reduce((n, m) => n + m.attachments.length, 0),
     status: 'packing',
+    // "Keep no history": the frozen copy lives only while this transfer runs.
+    keepSnapshot: settings.retention !== 'none',
   });
   await writeSettings(kv, { recentTargets: pushRecent(settings.recentTargets, p.id) });
   // "Keep no history": the job holds its own frozen copy, so the record can go now.
@@ -286,6 +318,8 @@ async function runDelivery(job: TransferJob, reuseTabId?: number) {
 async function finishJob(jobId: string, report: TransferReport | undefined, error: FerryError | undefined) {
   const job = await jobs.get(jobId);
   if (!job) return { ok: false };
+  // A report that arrives after the job was cancelled (or already finished) changes nothing.
+  if (TERMINAL.has(job.status)) return { ok: false, status: job.status };
   if (!report) {
     await jobs.fail(jobId, error ?? { code: 'UNKNOWN' });
     await store.markTransferred(job.captureId, job.targetPlatform, 'failed').catch(() => undefined);
@@ -317,4 +351,25 @@ function waitForComplete(tabId: number, timeoutMs = 30_000): Promise<void> {
     browser.tabs.onUpdated.addListener(listener);
     browser.tabs.get(tabId).then((t) => { if (t.status === 'complete') done(); }).catch(done);
   });
+}
+
+/** Every place Ferry keeps conversation data, cleared together. Abort messages go to pages still working. */
+async function purge(scope: 'history' | 'records' | 'all', ids?: string[]) {
+  const running = (await jobs.list()).filter((j) => !TERMINAL.has(j.status));
+  const hit = scope === 'records' ? new Set(ids) : undefined;
+  const r = await jobs.purge(hit);
+  for (const j of running.filter((x) => r.cancelled.includes(x.id))) {
+    if (j.targetTabId === undefined) continue;
+    try { await browser.tabs.sendMessage(j.targetTabId, { type: 'ferry:abort', jobId: j.id }); } catch { /* page gone */ }
+  }
+  if (scope === 'records') await store.remove(ids!);
+  else if (scope === 'history') await store.clearHistory();
+  else await store.wipeAll();
+  const all = await browser.storage.local.get(null);
+  const extra = Object.keys(all).filter((k) => k.startsWith('ferryStage:') || (scope !== 'records' && (k === 'ferryCurrent' || k === 'ferryConversation' || k === 'ferryHistory')));
+  if (scope === 'records' && ids!.includes((all.ferryCurrent as string) ?? '')) extra.push('ferryCurrent');
+  if (scope === 'all') extra.push('ferrySettings');
+  if (extra.length) await browser.storage.local.remove(extra);
+  try { await browser.storage.session?.clear(); } catch { /* not available (Firefox MV2) */ }
+  return { ok: true, removedTransfers: r.removed.length, cancelled: r.cancelled.length };
 }

@@ -18,13 +18,25 @@ export type ToBackground =
   | { type: 'ferry:claim'; jobId: string; platform: string }
   /** From a target page: what happened. */
   | { type: 'ferry:report'; jobId: string; report?: TransferReport; error?: FerryError }
-  | { type: 'ferry:fetch-bytes'; url: string };
+  | { type: 'ferry:fetch-bytes'; url: string }
+  /** From a target page, before each step: may this job still act? */
+  | { type: 'ferry:alive'; jobId: string }
+  /**
+   * Delete data. 'history': every history record, its text, files and search entries, and every
+   * transfer copy (running transfers are cancelled). 'records': only those records and the transfer
+   * copies made from them. 'all': history plus projects, memory sets, presets and settings.
+   */
+  | { type: 'ferry:purge'; scope: 'history' | 'records' | 'all'; ids?: string[] }
+  /** Count what 'all' would delete, for the confirmation. */
+  | { type: 'ferry:inventory' };
 
 export type ToContent =
   | { type: 'ferry:take-away'; announce?: { to: string }; jobId?: string }
   | { type: 'ferry:deliver'; jobId: string; overlay?: { from: string; to: string; title: string | null; count: number } }
   | { type: 'ferry:overlay-fail'; overlay?: { from: string; to: string; title: string | null; count: number }; code: string }
-  | { type: 'ferry:ping' };
+  | { type: 'ferry:ping' }
+  /** The job was cancelled: stop before the next upload or typing. */
+  | { type: 'ferry:abort'; jobId: string };
 
 const isStr = (x: unknown): x is string => typeof x === 'string' && x.length > 0 && x.length < 400;
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
@@ -41,6 +53,7 @@ export function parseToBackground(m: unknown): ToBackground | null {
       return isNum(o.sourceTabId) ? (o as ToBackground) : null;
     case 'ferry:cancel':
     case 'ferry:retry':
+    case 'ferry:alive':
       return isStr(o.jobId) ? (o as ToBackground) : null;
     case 'ferry:claim':
       return isStr(o.jobId) && isStr(o.platform) ? (o as ToBackground) : null;
@@ -48,6 +61,10 @@ export function parseToBackground(m: unknown): ToBackground | null {
       return isStr(o.jobId) && (o.report === undefined || (typeof o.report === 'object' && o.report !== null && (o.report as { version?: unknown }).version === 1)) ? (o as ToBackground) : null;
     case 'ferry:fetch-bytes':
       return typeof o.url === 'string' && /^https:\/\/([^/]*(googleusercontent\.com|usercontent\.google\.com)|lh3\.google\.com)\//.test(o.url) ? (o as ToBackground) : null;
+    case 'ferry:purge':
+      return (o.scope === 'history' || o.scope === 'all' || (o.scope === 'records' && Array.isArray(o.ids) && o.ids.length > 0 && o.ids.every(isStr))) ? (o as ToBackground) : null;
+    case 'ferry:inventory':
+      return o as ToBackground;
     default:
       return null;
   }
@@ -60,6 +77,7 @@ export function parseToContent(m: unknown): ToContent | null {
     case 'ferry:take-away':
       return o.announce === undefined || (typeof o.announce === 'object' && isStr((o.announce as { to?: unknown }).to)) ? (o as ToContent) : null;
     case 'ferry:deliver':
+    case 'ferry:abort':
       return isStr(o.jobId) ? (o as ToContent) : null;
     case 'ferry:overlay-fail':
       return isStr(o.code) ? (o as ToContent) : null;

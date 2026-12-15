@@ -17,8 +17,12 @@ const DIST = join(ROOT, 'dist');
 const SITE = process.env.SITE_URL ?? 'https://ferry.space.fast';
 const REPO = 'https://github.com/TTNAN/ferry-ai';
 const VERSION = JSON.parse(readFileSync(join(ROOT, '../../package.json'), 'utf8')).version as string;
-/** The latest published release (what a visitor can actually download today). */
-const RELEASE = { tag: 'v0.1.0', base: `${REPO}/releases/download/v0.1.0`, chrome: 'ferryextension-0.1.0-chrome.zip', edge: 'ferryextension-0.1.0-edge.zip', firefox: 'ferryextension-0.1.0-firefox.zip' };
+/** release.json is the one place download links come from (npm run release:sync refreshes it from GitHub). */
+const REL = JSON.parse(readFileSync(join(ROOT, 'release.json'), 'utf8')) as { stable: { version: string; tag: string; date: string; assets: Record<'chrome' | 'edge' | 'firefox', string> }; preview: { version: string; published: boolean; pr: string } };
+/** The latest published stable release (what a visitor can actually download today). */
+const RELEASE = { tag: REL.stable.tag, date: REL.stable.date, base: `${REPO}/releases/download/${REL.stable.tag}`, ...REL.stable.assets };
+/** The version in development: shown as a preview, never given a download link until it is published. */
+const PREVIEW = REL.preview;
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
@@ -73,8 +77,9 @@ function layout(lang: Lang, page: Page): string {
 <link rel="stylesheet" href="/site.css">
 <script src="/early.js"></script>
 <script src="/site.js" defer></script>
+${page.path === '' ? '<script src="/ocean.js" defer></script>' : ''}
 </head>
-<body>
+<body${page.path === '' ? ' class="home"' : ''}>
 <a class="skip" href="#main">${esc(T('跳到正文', 'Skip to content'))}</a>
 <header class="top" data-top>
   <div class="wrap top-in">
@@ -83,7 +88,7 @@ function layout(lang: Lang, page: Page): string {
     <div class="top-r">
       <a class="ic-link" href="${REPO}" aria-label="GitHub">${I.github(18)}</a>
       <a class="ic-link lang" href="${href(lang === 'zh' ? 'en' : 'zh', page.path)}" hreflang="${lang === 'zh' ? 'en' : 'zh-CN'}" lang="${lang === 'zh' ? 'en' : 'zh-CN'}">${lang === 'zh' ? 'EN' : '中文'}</a>
-      <button class="ic-link theme" type="button" data-theme-toggle aria-label="${esc(T('切换深浅色', 'Toggle theme'))}" hidden>${I.moon(17)}</button>
+      <button class="ic-link theme" type="button" data-theme-toggle aria-label="${esc(T('主题：深海', 'Theme: Deep Ocean'))}" data-label-dark="${esc(T('主题：深海（点按切换到清晨）', 'Theme: Deep Ocean (switch to Morning)'))}" data-label-light="${esc(T('主题：清晨（点按切换到跟随系统）', 'Theme: Morning Voyage (switch to system)'))}" data-label-system="${esc(T('主题：跟随系统（点按切换到深海）', 'Theme: system (switch to Deep Ocean)'))}" hidden>${I.moon(17)}</button>
       <a class="btn sm acc dl-top" href="${href(lang, '#download')}">${esc(T('下载扩展', 'Get Ferry'))}</a>
       <details class="menu"><summary aria-label="${esc(T('菜单', 'Menu'))}"><span></span><span></span></summary><nav class="menu-p" aria-label="${esc(T('菜单', 'Menu'))}">${navLinks}<a href="${href(lang, 'install/')}">${esc(T('安装教程', 'Install'))}</a><a href="${href(lang, 'faq/')}">FAQ</a><a href="${REPO}">GitHub</a></nav></details>
     </div>
@@ -173,6 +178,41 @@ function demo(lang: Lang) {
 </section>`;
 }
 
+
+/** The boat: white main sail, teal jib, deep hull with a waterline highlight. Drawn once; ocean.js floats it. */
+function boatSvg(): string {
+  return `<svg viewBox="-60 -110 120 130" width="120" height="130" focusable="false">
+  <defs>
+    <linearGradient id="bs-main" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="var(--sail2)"/><stop offset=".55" stop-color="var(--sail)"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
+    <linearGradient id="bs-jib" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#74F4DF"/><stop offset="1" stop-color="#2DD4BF"/></linearGradient>
+    <linearGradient id="bs-hull" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1C4A63"/><stop offset="1" stop-color="var(--hull)"/></linearGradient>
+    <radialGradient id="bs-glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="rgba(116,244,223,.35)"/><stop offset="1" stop-color="rgba(116,244,223,0)"/></radialGradient>
+  </defs>
+  <ellipse cx="0" cy="6" rx="56" ry="9" fill="url(#bs-glow)"/>
+  <g class="b-sails">
+    <path class="b-main" d="M2 -100 C 26 -70 38 -36 40 -8 L 2 -8 Z" fill="url(#bs-main)"/>
+    <path d="M2 -100 C 26 -70 38 -36 40 -8" fill="none" stroke="rgba(255,255,255,.9)" stroke-width="1"/>
+    <path class="b-jib" d="M-2 -86 C -18 -60 -30 -34 -34 -10 L -2 -10 Z" fill="url(#bs-jib)" opacity=".95"/>
+  </g>
+  <rect x="-0.9" y="-104" width="2.4" height="100" rx="1" fill="#E8F3F8"/>
+  <path d="M6 -104 l9 3 -9 3z" fill="#42E8CA"/>
+  <path d="M-48 -6 H 50 L 40 8 Q 0 12 -38 8 Z" fill="url(#bs-hull)"/>
+  <path d="M-46 -5 H 48" stroke="rgba(163,228,245,.55)" stroke-width="1.2"/>
+  <path d="M-36 7 Q 0 11 39 7" stroke="rgba(66,232,202,.55)" stroke-width="1"/>
+</svg>`;
+}
+
+/** What the hero shows without WebGL (or before it starts): a quiet horizon, the lane and the boat. */
+function stillSea(): string {
+  return `<svg viewBox="0 0 1440 520" preserveAspectRatio="xMidYMax slice" focusable="false">
+  <defs><linearGradient id="ss-sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--hover)"/><stop offset="1" stop-color="var(--bg)"/></linearGradient></defs>
+  <rect y="150" width="1440" height="370" fill="url(#ss-sea)"/>
+  <path d="M0 150 H1440" stroke="var(--line2)"/>
+  ${Array.from({ length: 9 }, (_, i) => `<path d="M0 ${180 + i * i * 4.4} Q 360 ${172 + i * i * 4.4} 720 ${180 + i * i * 4.4} T 1440 ${180 + i * i * 4.4}" fill="none" stroke="var(--acc)" stroke-opacity="${(0.05 + i * 0.012).toFixed(3)}"/>`).join('')}
+  <path d="M380 420 Q 720 250 1060 330" fill="none" stroke="var(--acc)" stroke-width="2" stroke-opacity=".7" stroke-dasharray="2 8"/>
+</svg>`;
+}
+
 function home(lang: Lang): Page {
   const T = (zh: string, en: string) => (lang === 'zh' ? zh : en);
   const features = [
@@ -200,20 +240,28 @@ function home(lang: Lang): Page {
     ['bad', T('1 个附件未能交付', '1 file not delivered'), T('平台已删除这个文件（代码沙盒），Ferry 读不到内容。回执写明原因，引导语也会告诉目标 AI 它的名字。', 'The platform deleted this file (code sandbox), so Ferry could not read it. The receipt says why, and the prompt names it for the target AI.')],
   ];
   const body = `
-<section class="hero">
+<section class="hero" id="top" aria-labelledby="hero-h">
+  <canvas class="ocean" data-ocean aria-hidden="true"></canvas>
+  <div class="ocean-still" aria-hidden="true">${stillSea()}</div>
   <div class="wrap hero-in">
     <p class="eyebrow">${esc(T('开源浏览器扩展 · Chrome · Edge · Firefox', 'Open-source browser extension · Chrome · Edge · Firefox'))}</p>
-    <h1>${lang === 'zh' ? 'AI 可以换，<br>思路不用断。' : 'Switch AI.<br>Keep your context.'}</h1>
-    <p class="lede">${lang === 'zh' ? '把正在进行的对话带到另一个 AI。<br>保留消息、附件和上下文，接着刚才的思路继续。' : 'Take your conversations, files and context to another AI.<br>Continue where you left off.'}</p>
-    <div class="cta"><a class="btn acc lg" href="#download">${esc(T('免费下载 Ferry', 'Download Ferry — free'))} ${I.arrow(16)}</a><a class="btn lg ghost" href="#demo">${esc(T('观看交互演示', 'Try the live demo'))}</a></div>
-    <p class="meta">${esc(T('开源 · 本地处理 · 无需注册', 'Open source · Processed locally · No sign-up'))}</p>
-    <div class="hero-route" aria-hidden="true">${plogo('chatgpt', 44)}${routeSvg('hero-svg')}${plogo('claude', 44)}</div>
+    <h1 id="hero-h">${lang === 'zh' ? 'AI 可以换，<br><span class="glint">思路</span>不用断。' : 'Switch AI.<br>Keep your <span class="glint">context</span>.'}</h1>
+    <p class="lede">${lang === 'zh' ? '带着你的对话、文件和上下文，<br>在不同 AI 之间自由航行。' : 'Take your conversations, files and context across AI platforms.<br>Continue exactly where you left off.'}</p>
+    <div class="cta"><a class="btn acc lg" href="#download">${esc(T('免费下载 Ferry', 'Get Ferry for free'))} ${I.arrow(16)}</a><a class="btn lg ghost" href="#demo">${esc(T('观看迁移演示', 'Watch the voyage'))}</a></div>
+    <p class="meta">${esc(T('开源 · 本地处理 · 无需注册', 'Open source · Local processing · No account required'))}</p>
+  </div>
+  <div class="voyage" data-voyage>
+    <div class="harbours" role="group" aria-label="${esc(T('选择帆船的下一个目的地', 'Choose where the boat sails next'))}">
+      ${PLATFORMS.map((p) => `<button type="button" class="harbour" data-harbour="${p.id}" data-name="${esc(p.name[lang])}" aria-pressed="false"><span class="beacon"></span>${plogo(p.id, 30)}<span class="h-name">${esc(p.name[lang])}</span></button>`).join('')}
+    </div>
+    <div class="boat" data-boat aria-hidden="true">${boatSvg()}</div>
+    <p class="leg" data-leg data-en="Sailing {a} → {b}. Tap a harbour to change course." data-zh="正在从 {a} 驶向 {b} · 点任意港口改变航向" aria-live="polite"></p>
   </div>
 </section>
 ${demo(lang)}
 <section class="sec" id="workflow" aria-labelledby="wf-h">
   <div class="wrap">
-    <h2 id="wf-h">${lang === 'zh' ? '一个任务，可以由多个 AI 接力完成。' : 'One workflow. Multiple minds.'}</h2>
+    <h2 id="wf-h">${lang === 'zh' ? '一个任务，<br>多个 AI 接力完成。' : 'One workflow. Multiple minds.'}</h2>
     <p class="sub">${esc(T('每个 AI 擅长的事不一样。Ferry 让上下文跟着任务往前走，不用每次重新交代。', 'Each AI is good at something different. Ferry moves the context along with the work, so you never re-explain.'))}</p>
     <ol class="wf">${workflow.map(([id, name, what], i) => `<li class="wf-i" style="--i:${i}">${plogo(id, 40)}<div><b>${esc(name)}</b><p>${esc(what)}</p></div>${i < 2 ? '<span class="wf-line" aria-hidden="true"></span>' : ''}</li>`).join('')}</ol>
   </div>
@@ -260,8 +308,8 @@ ${demo(lang)}
 </section>
 <section class="sec end" id="download" aria-labelledby="dl-h">
   <div class="wrap">
-    <h2 id="dl-h">${esc(T('带上你的对话，去任何你想去的地方。', 'Take your context wherever you go.'))}</h2>
-    <p class="sub">${esc(T(`最新发布版本 ${RELEASE.tag}。还没上架商店，下载后按安装教程加载即可（约 1 分钟）。`, `Latest release ${RELEASE.tag}. Not in the stores yet: download, then load it as the install guide shows (about a minute).`))}</p>
+    <h2 id="dl-h">${esc(T('带上你的思考，去任何你想去的地方。', 'Take your context wherever you go.'))}</h2>
+    <p class="sub">${esc(T(`稳定版 ${RELEASE.tag}（${RELEASE.date} 发布）。还没上架商店，下载后按安装教程加载即可（约 1 分钟）。本页介绍的部分功能属于开发中的 ${PREVIEW.version} 预览版，尚未发布，暂无下载。`, `Stable ${RELEASE.tag} (released ${RELEASE.date}). Not in the stores yet: download, then load it as the install guide shows (about a minute). Some features on this page belong to the ${PREVIEW.version} preview, which is not released yet and has no download.`))}</p>
     <div class="dl" data-downloads>
       ${[['chrome', 'Chrome', RELEASE.chrome], ['edge', 'Edge', RELEASE.edge], ['firefox', 'Firefox', RELEASE.firefox]].map(([id, name, file]) => `<a class="dl-c" data-browser="${id}" href="${RELEASE.base}/${file}"><b>${esc(name)}</b><span>${esc(file)}</span><span class="dl-go">${I.save(16)} ${esc(T('下载', 'Download'))}</span><span class="rec">${esc(T('推荐你的浏览器', 'For your browser'))}</span></a>`).join('')}
     </div>
