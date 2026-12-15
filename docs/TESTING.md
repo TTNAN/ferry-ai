@@ -30,4 +30,4 @@ For each platform as **target**: signed in → transfer from another platform �
 | Yuanbao | ☐ (guest read done) | ☐ | ☐ |
 | Grok | ☐ | ☐ | ☐ |
 
-Browsers: Chrome and Edge share the build; Firefox uses the MV3 Firefox build (background as an event page). The page hook that catches file-card downloads is Chrome/Edge only.
+Browsers: Chrome and Edge share the build; Firefox uses the WXT Firefox build (Manifest V2 with an event-page background, Firefox 115+). The page hook that catches file-card downloads is Chrome/Edge only.

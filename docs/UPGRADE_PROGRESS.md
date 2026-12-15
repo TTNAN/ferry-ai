@@ -29,8 +29,10 @@ Status keys: ⬜ not started · 🟡 in progress · ✅ implemented · 🧪 test
 | In-page per-message Ferry actions | ⬜ | planned |
 
 ## D. Website
-| apps/website | ⬜ | next |
+| apps/website: home, demo, workflow, receipt, privacy, platform matrix, features, download; install/docs/privacy/platforms/FAQ/changelog/404, zh+en, SEO, sitemap, OG | ✅🧪 | `npm run check:website` (9 viewports × light/dark, en/zh); Lighthouse mobile en 99/100/100/100, zh 98/100/100/100, desktop 99/100/100/100 |
 
 ## E. Docs & release
-| README zh/en, INSTALL_ZH, ARCHITECTURE, TESTING, CHANGELOG | ⬜ | |
-| CI: website build, e2e | ⬜ | |
+| README zh/en, INSTALL_ZH, ARCHITECTURE, TESTING, CONTRIBUTING, CHANGELOG | ✅ | platform tables generated from platforms.ts |
+| CI: zips, docs check, website build, simulated e2e, website checks | ✅ | not yet run on GitHub at time of writing |
+| Real-account verification on all 8 platforms | ⛔ | needs signed-in accounts; checklist in docs/TESTING.md |
+| Store listings, Release | ⛔ | owner decision |

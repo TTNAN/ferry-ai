@@ -5,7 +5,7 @@
 :root{
   --bg:#F7F9F9;--bg2:#FFFFFF;--card:#FFFFFF;--hover:#EEF2F3;--line:#E5E9ED;--line2:#D3DAE1;
   --tx:#101820;--tx2:#55657A;--tx3:#5C6B7D;--acc:#0B7F74;--acc-ink:#0B7F74;--acc2:#2563EB;--onacc:#fff;--accsoft:rgba(15,159,145,.10);
-  --ok:#047857;--warn:#B45309;--bad:#DC2626;--sea:rgba(37,99,235,.06);--tile:#fff;
+  --ok:#047857;--warn:#92400E;--bad:#DC2626;--sea:rgba(37,99,235,.06);--tile:#fff;
   --shadow:0 24px 60px -28px rgba(16,24,32,.28),0 0 0 1px rgba(16,24,32,.06);
   --r:14px;--ease:cubic-bezier(.2,.8,.2,1);
   --font:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',system-ui,sans-serif;
