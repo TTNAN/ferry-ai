@@ -32,6 +32,7 @@ const states: Record<string, PopupState> = {
   'progress-dark-en': base('en', { view: 'progress', job: { id: 'j1', status: 'uploading', from: 'chatgpt', to: 'claude', title: 'Landing page copy, warmer tone' } }),
   'failed-light-zh': base('zh', { theme: 'light', view: 'progress', job: { id: 'j1', status: 'failed', from: 'chatgpt', to: 'kimi', title: '落地页文案改写', error: { code: 'NOT_LOGGED_IN' } } }),
   'receipt-partial-dark-en': base('en', { view: 'receipt', receipt: { from: 'chatgpt', to: 'claude', title: 'Landing page copy, warmer tone', report: report as never, tokens: 5040, fields: [] } }),
+  'receipt-partial-dark-zh': base('zh', { view: 'receipt', receipt: { from: 'chatgpt', to: 'claude', title: '落地页文案改写', report: report as never, tokens: 5040, fields: [] } }),
   'receipt-light-zh': base('zh', { theme: 'light', view: 'receipt', receipt: { from: 'chatgpt', to: 'claude', title: '落地页文案改写', report: report as never, tokens: 5040, fields: [] } }),
   'notice-dark-zh': base('zh', { view: 'notice' }),
   'error-light-en': base('en', { theme: 'light', error: { code: 'CAPTURE_FAILED', detail: 'TypeError: cannot read properties of null' } }),

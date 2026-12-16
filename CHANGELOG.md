@@ -4,7 +4,9 @@
 
 - Browse history, projects, memories and presets in the redesigned extension workspace.
 - Try an optional message shortcut and local Ollama summaries. Signed-in platform checks are pending.
-- Clear abandoned drafts and discard retry copies when history is disabled. Browser packages use numeric version 0.3.0.
+- Clear abandoned drafts and discard retry copies when history is disabled.
+- Browser packages use numeric version 0.2.90 with the label “0.3.0 Preview”, so the stable 0.3.0 can update them.
+- Website rebuilt on the design first previewed at ferry-preview.space.fast (dark, serif headlines, the real popup in the hero): working language switch on every screen size, Ferry icon as favicon, real download / GitHub / install links, a 0.3 preview section and an install page. The Deep Ocean WebGL site was dropped.
 
 ## 0.2.0 (unreleased, branch feat/ferry-next)
 

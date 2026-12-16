@@ -65,3 +65,10 @@ Honest state at the end of day one. "Done" means code + tests in this branch; no
 | Message-level buttons, Ollama summary, onboarding | **Done (day 2)** | One floating button in its own shadow root (no markup inserted; can be turned off). Selectors per platform are unverified on real sites. Local summary: loopback-only endpoint, optional host permission, connection test lists models, enable only after success, editable result, never claims to be available when it is not. Welcome: 3 steps, skippable, pins default targets, local simulated crossing. Uncertain transfers after restart: confirm "it arrived" or "retry" on the History page. |
 | Videos (3 × MP4) | **Not done** | Plan: `window.__ferryOcean.at(t)` (manual clock, `?clock=manual`) for frame-exact capture, then ffmpeg H.264/yuv420p/faststart. |
 | Lighthouse rerun | **Not done** | |
+
+## 2026-12-16 afternoon: merge and website v2
+
+- PR #26 reviewed (including another AI's four commits), follow-ups fixed, squash-merged to main as fbafd01. No tag, no release.
+- Website rebuilt on the ferry-preview design (`apps/website/src/build.ts` + `src/site.css`, no JavaScript): /, /zh/, /install/, /zh/install/, 404. Fixed: language switch was plain text and hidden on phones; nav, GitHub, CTA and footer links were empty; no favicon (Spacefast showed its default). Chinese fonts are subset with `tools/website/fonts.py` after text changes. `tools/website/check.py` checks widths 320–2560, empty/broken links, the language switch, skip link and favicon, and renders og-en/og-zh.png.
+- To be published to Space `ferry` (ferry.lovie.me), replacing the old site, as he asked.
+- The Deep Ocean storyboards (tools/video/deep-ocean.json, mobile.json) were removed with that site; the extension demo storyboard remains.
