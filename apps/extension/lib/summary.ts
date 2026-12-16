@@ -27,14 +27,18 @@ export function summaryPrompt(conv: Conversation, lang: 'zh' | 'en', maxChars = 
 }
 
 export async function listModels(endpoint: string, f: typeof fetch = fetch): Promise<string[]> {
-  const r = await f(`${endpoint}/api/tags`);
+  const origin = localEndpoint(endpoint);
+  if (!origin) throw new Error('Local endpoint required');
+  const r = await f(`${origin}/api/tags`, { redirect: 'error', credentials: 'omit' });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const j = (await r.json()) as { models?: Array<{ name?: string }> };
   return (j.models ?? []).map((m) => m.name ?? '').filter(Boolean);
 }
 
 export async function summarise(endpoint: string, model: string, prompt: string, signal?: AbortSignal, f: typeof fetch = fetch): Promise<string> {
-  const r = await f(`${endpoint}/api/generate`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, prompt, stream: false }), signal });
+  const origin = localEndpoint(endpoint);
+  if (!origin) throw new Error('Local endpoint required');
+  const r = await f(`${origin}/api/generate`, { redirect: 'error', credentials: 'omit', method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, prompt, stream: false }), signal });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const j = (await r.json()) as { response?: string };
   return (j.response ?? '').trim();

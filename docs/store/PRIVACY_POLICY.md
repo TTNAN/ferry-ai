@@ -1,47 +1,19 @@
-# Ferry privacy policy (store listing draft)
+# Ferry 0.3 preview · Privacy / 隐私说明
 
-English first, 中文在后.
+Ferry has no backend account, analytics or Ferry-operated upload server. On supported pages, content scripts can locate messages to show shortcuts. When you start capture, Ferry can read conversation text, branches, source responses and attachments using the page and the source site's services. Imported archives can contain personal data too.
 
-## English
+History, settings, projects, memories and presets are stored in the browser profile. Retention controls apply to history. Transfers can require temporary local copies even with history off. Job metadata can remain until cleanup. Clearing history does not delete downloaded files, separate project data or copies held by other services.
 
-Ferry is local-only software. It has no servers, no accounts, no
-telemetry, no analytics, and no third-party SDKs.
+When you choose a target, Ferry places content into the site's composer. **The site may upload attachments immediately or synchronize drafts before you press Send.** Ferry does not press Send. Inspect selected content and check the target's data policy before transfer. A receipt reports what Ferry observed, not whether the model read a file.
 
-**What Ferry reads.** When you click "Take this chat" on a supported AI
-chat page, Ferry reads that conversation from the page you are looking
-at (via the site's own API as your browser already calls it, or from
-the page's visible text) and stores the archive in your browser's local
-extension storage. The archive can include the platform's verbatim raw
-response (raw/source.json) so nothing is silently dropped.
-
-**What Ferry sends.** Nothing, to anyone, ever. There is no Ferry
-server and no third party receives your data. When you click
-"Continue here", Ferry places the archive file and a handoff prompt
-into the composer of the target AI page you chose; sending them to
-that AI is your own action, performed by you pressing the site's send
-button. Exporting an archive downloads a file to your own device via
-the page itself.
-
-**What Ferry keeps.** The captured archive stays in local extension
-storage until you capture another chat or clear the extension's data.
-Uninstalling the extension removes it.
-
-**Permissions.** See PERMISSIONS.md for the per-permission
-justification. Ferry requests no broad host permissions; its content
-script runs only on the AI chat sites it supports.
-
-Contact: open an issue at https://github.com/TTNAN/ferry-ai/issues.
+Optional summaries are disabled by default. Testing the connection queries a local Ollama endpoint for models. Requesting a summary sends conversation text to that service. Choose a local model and check the service configuration for any forwarding. You can disable summaries and the message shortcut in settings.
 
 ## 中文
 
-Ferry 是纯本地软件:没有服务器、没有账号、没有遥测、没有统计,也没有任何第三方 SDK。
+Ferry 无需注册，没有分析统计，也没有 Ferry 运营的上传服务器。扩展可在支持的网站上定位消息以显示快捷按钮。开始读取后，扩展可通过页面和来源网站的服务获取对话、分支、原始响应及附件。导入的存档也可能包含个人信息。
 
-**Ferry 读什么。** 当你在受支持的 AI 聊天页点击"带走这段对话"时,Ferry 读取你正在看的这段对话(通过你浏览器本来就会调用的该站接口,或页面可见文本),并把存档保存在浏览器本地的扩展存储里。存档可以包含平台原始响应(raw/source.json),保证不悄悄丢字段。
+历史、设置、项目、记忆和预设保存在浏览器配置文件中。保留策略适用于历史。关闭历史后，迁移过程仍可能需要临时副本，任务信息可能保留到下次清理。清空历史不会删除已下载文件、独立项目数据或其他服务持有的副本。
 
-**Ferry 发什么。** 什么都不发,对任何人,永远。没有 Ferry 服务器,也没有任何第三方会收到你的数据。当你点击"在这里继续"时,Ferry 只是把存档文件和引导语放进你自己选择的目标 AI 页面的输入框;把它们发给那个 AI 是你自己的动作,由你亲自点那个网站的发送键。导出存档也只是通过页面本身把文件下载到你自己的设备。
+选择目标后，Ferry 将内容放入输入框。**即使你还没点发送，目标网站也可能立即上传附件或同步草稿。** Ferry 不会点击发送。请在迁移前检查内容和目标网站的数据政策。回执只反映页面可观察到的状态，无法证明模型已读取附件。
 
-**Ferry 留什么。** 捕获的存档留在本地扩展存储里,直到你捕获下一段对话或清除扩展数据。卸载扩展即删除。
-
-**权限。** 逐项说明见 PERMISSIONS.md。Ferry 不申请宽泛的站点权限;它的内容脚本只在它支持的 AI 聊天站点上运行。
-
-联系:请在 https://github.com/TTNAN/ferry-ai/issues 开 issue。
+本地摘要默认关闭。测试连接会向本机 Ollama 查询模型列表，生成摘要时会向该服务提交对话文本。请选用本地模型并检查服务是否转发数据。摘要和消息快捷按钮均可在设置中关闭。

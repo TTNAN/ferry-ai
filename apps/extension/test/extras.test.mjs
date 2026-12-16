@@ -47,3 +47,19 @@ test('new background messages are validated', () => {
   assert.equal(parseToBackground({ type: 'ferry:resolve', jobId: 'j' }), null);
   assert.ok(parseToBackground({ type: 'ferry:uncertain' }));
 });
+
+test('summary requests stay on loopback, omit credentials and refuse redirects', async () => {
+  let calls = 0;
+  const stub = async (url, init) => {
+    calls++;
+    assert.equal(new URL(url).origin, 'http://localhost:11434');
+    assert.equal(init.redirect, 'error');
+    assert.equal(init.credentials, 'omit');
+    return { ok: true, json: async () => ({}) };
+  };
+  await assert.rejects(listModels('https://example.org', stub), /Local endpoint/);
+  await assert.rejects(summarise('https://example.org', 'm', 'p', undefined, stub), /Local endpoint/);
+  await listModels('http://localhost:11434', stub);
+  await summarise('http://localhost:11434', 'm', 'p', undefined, stub);
+  assert.equal(calls, 2);
+});
