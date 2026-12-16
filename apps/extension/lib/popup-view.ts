@@ -1,416 +1,525 @@
 /**
- * Pure popup view: state in, HTML out. No wxt/browser import, so tests and
- * the screenshot harness can render every state standalone. Interaction is
- * wired in entrypoints/popup/main.ts through data-act attributes.
+ * The popup, as pure render functions over a plain state object (no browser
+ * imports), so tests and the screenshot harness can render every state.
+ * entrypoints/popup/main.ts owns the state and the events (data-act).
  */
-import { S, fieldLabel, detailLabel, type Lang } from './strings';
-import { PLATFORMS, platformById } from './platforms';
-import type { HistoryEntry } from './history';
-import { themeCss, FONT_STACK, SERIF_STACK, type Theme } from './theme';
-import { fmtSize, fmtTokens, timeAgo, LONG_CHAT_TOKENS } from './estimate';
+import type { HistoryRecord } from '@ferry/storage';
+import type { TransferReport, AttachmentDelivery } from '@ferry/transfer';
+import { reportCounts, reportOutcome, errorText, type FerryError } from '@ferry/transfer';
+import { platformById } from './platforms';
+import { t } from './text';
+import type { Lang } from './strings';
+import type { Theme } from './theme';
+import { fmtSize, fmtTokens, timeAgo } from './estimate';
+import { BASE_CSS, esc } from './ui/base';
+import { I } from './ui/icons';
+import { ROUTE_CSS } from './ui/route';
 
-export type NoticeKind = 'ok' | 'info' | 'warn' | 'err';
+export { esc };
 
-export interface CurrentCapture {
+export type View = 'home' | 'progress' | 'receipt' | 'notice' | 'length';
+
+export interface JobView {
   id: string;
+  status: string;
+  from: string;
+  to: string;
   title: string | null;
-  platform: string;
-  messageCount: number;
-  approxTokens: number;
+  error?: FerryError;
+}
+
+export interface LengthView {
+  recordId: string;
+  target: string;
+  tokens: number;
+  messages: number;
+  attachments: number;
+  bytes: number;
+  level: 'long' | 'very-long';
+  parts: number;
+  lastN: number;
+}
+
+export interface FieldRow { field: string; status: string; detail?: string }
+
+export interface ReceiptModel {
+  from: string;
+  to: string | null;
+  title: string | null;
+  report: TransferReport | null;
+  /** Capture-only receipt (saved locally, nothing delivered). */
+  capture?: { messages: number; attachments: number; attachmentsRead: number; branches: number; tokens: number; bytes: number; partial: boolean };
+  tokens: number;
+  fields: FieldRow[];
+  jobId?: string;
+  recordId?: string;
 }
 
 export interface PopupState {
   lang: Lang;
   theme: Theme;
   version: string;
-  view: 'home' | 'receipt';
-  /** The active tab, when Ferry supports it. */
+  view: View;
   page: { platform: string; title: string | null } | null;
-  current: CurrentCapture | null;
+  pageRecord: HistoryRecord | null;
+  current: HistoryRecord | null;
+  targets: string[];
   target: string;
-  lastTarget: string | null;
-  busy: null | 'take' | 'go';
-  receipt: any | null;
-  recent: HistoryEntry[];
-  notice: { kind: NoticeKind; text: string } | null;
-  menuOpen: boolean;
-  confirmClear: boolean;
+  pinned: string[];
+  expanded: boolean;
+  busy: null | 'go' | 'save' | 'place';
+  job: JobView | null;
+  receipt: ReceiptModel | null;
+  recent: HistoryRecord[];
+  toast: { kind: 'ok' | 'bad'; text: string } | null;
+  menu: null | string;
+  error: FerryError | null;
+  length: LengthView | null;
+  firstRun: boolean;
   shortcut: string | null;
   now: number;
 }
 
-export function esc(t: string): string {
-  return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-const pname = (id: string, lang: Lang) => platformById(id)?.name[lang] ?? id;
-
-const I = {
-  arrow: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`,
-  back: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>`,
-  down: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>`,
-  place: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 12h8M12 8v8"/></svg>`,
-  up: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>`,
-  copy: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>`,
-  x: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>`,
-  check: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`,
-  info: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>`,
-  warn: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></svg>`,
-  sun: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`,
-  moon: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>`,
-  auto: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>`,
-  shield: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.4 8.7 8 10 4.6-1.3 8-5 8-10V6z"/></svg>`,
-  gh: `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.7 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>`,
-};
-
-function logo(id: string, cls = 'logo'): string {
-  const p = platformById(id);
-  return p ? `<span class="${cls}"><img src="${p.icon}" alt=""></span>` : `<span class="${cls}"></span>`;
-}
-
-// ---------------------------------------------------------------- receipt model
-
-export interface ReceiptRow { chip: 'converted' | 'raw' | 'lost' | 'kept'; label: string; right: string }
-
-export interface ReceiptModel {
-  /** Only what the source actually had. Fields the platform never shows (timestamps, branches, tool calls on
-   *  some sites) are not Ferry's to carry, so they are left out of the receipt entirely. */
-  totals: { preserved: number; converted: number; rawRetained: number; lost: number; all: number };
-  /** Share of the source's fields Ferry carried (preserved, converted or kept in raw). */
-  percent: number;
-  rows: ReceiptRow[];
-}
-
-export function receiptModel(r: any, lang: Lang): ReceiptModel | null {
-  if (!r?.report) return null;
-  const t = r.report.totals;
-  const all = t.preserved + t.converted + (t.rawRetained ?? 0) + t.lost;
-  const percent = all > 0 ? Math.floor(((all - t.lost) / all) * 100) : 100;
-  const fields = [...r.report.fields, ...r.report.messages.flatMap((m: any) => m.fields)];
-  const rows: ReceiptRow[] = [];
-  const det = (f: any) => (f.detail ? detailLabel(f.detail, lang) : '');
-  for (const f of fields.filter((x: any) => x.status === 'lost')) rows.push({ chip: 'lost', label: fieldLabel(f.field, lang), right: det(f) });
-  for (const f of fields.filter((x: any) => x.status === 'converted')) rows.push({ chip: 'converted', label: fieldLabel(f.field, lang), right: det(f) });
-  for (const f of fields.filter((x: any) => x.status === 'raw-retained')) rows.push({ chip: 'raw', label: fieldLabel(f.field, lang), right: det(f) });
-  // Files that travel inside the archive: list them, so "take only" shows what is packed.
-  for (const f of fields.filter((x: any) => x.status === 'preserved' && String(x.field).startsWith('attachment:'))) rows.push({ chip: 'kept', label: fieldLabel(f.field, lang), right: f.detail ? detailLabel(f.detail, lang) : '' });
-  return { totals: { preserved: t.preserved, converted: t.converted, rawRetained: t.rawRetained ?? 0, lost: t.lost, all }, percent, rows };
-}
-
-// ---------------------------------------------------------------- pieces
+const pname = (id: string | null | undefined, lang: Lang) => (id ? platformById(id)?.name[lang] ?? id : '');
+const picon = (id: string) => `/${platformById(id)?.icon ?? 'icon/48.png'}`;
+const logo = (id: string, size = 20) => `<span class="logo" style="width:${size}px;height:${size}px"><img src="${esc(picon(id))}" alt="" width="${size - 4}" height="${size - 4}"></span>`;
 
 function header(s: PopupState): string {
   const L = s.lang;
-  const themeIcon = s.theme === 'dark' ? I.moon : s.theme === 'light' ? I.sun : I.auto;
-  const themeLabel = s.theme === 'dark' ? S.themeDark[L] : s.theme === 'light' ? S.themeLight[L] : S.themeAuto[L];
-  const left =
-    s.view === 'receipt'
-      ? `<button class="ib" data-act="back" title="${S.back[L]}" aria-label="${S.back[L]}">${I.back}</button>`
-      : '';
+  const themeIcon = s.theme === 'dark' ? I.moon() : s.theme === 'light' ? I.sun() : I.auto();
+  const themeName = t(L, s.theme === 'dark' ? 'themeDark' : s.theme === 'light' ? 'themeLight' : 'themeAuto');
   return `<header class="hd">
-    ${left}<img class="brandmark" src="icon/128.png" alt="">
-    <div class="brand"><b>Ferry</b><span class="zh">渡</span><span class="ver">${esc(s.version)}</span></div>
-    <div class="sp"></div>
-    <button class="pill" data-act="lang" title="中文 / English">${S.toggle[L]}</button>
-    <button class="ib" data-act="theme" title="${themeLabel}" aria-label="${themeLabel}">${themeIcon}</button>
+    <div class="brand">${I.sail(20)}<b>Ferry</b><span class="zh">渡</span><span class="ver">${esc(s.version)}</span></div>
+    <div class="tools">
+      <button class="icon-btn txt" data-act="lang" aria-label="${esc(t(L, 'langLabel'))}">${t(L, 'langToggle')}</button>
+      <button class="icon-btn" data-act="theme" aria-label="${esc(t(L, 'themeLabel', themeName))}" title="${esc(themeName)}">${themeIcon}</button>
+      <button class="icon-btn" data-act="settings" aria-label="${esc(t(L, 'settings'))}" title="${esc(t(L, 'settings'))}">${I.settings()}</button>
+    </div>
   </header>`;
 }
 
-function sourceCard(s: PopupState): string {
+function currentCard(s: PopupState): string {
   const L = s.lang;
-  if (s.page) {
-    const title = s.page.title ?? S.untitled[L];
-    return `<div class="src">
-      ${logo(s.page.platform)}
-      <div class="grow"><div class="t">${esc(title)}</div>
-      <div class="m">${esc(pname(s.page.platform, L))}<i class="dot"></i>${S.thisPage[L]}</div></div>
-      <span class="badge">${S.canTake[L]}</span></div>`;
+  if (!s.page) {
+    const first = s.firstRun && !s.recent.length;
+    return `<section class="now empty rise">
+      <div class="now-ic">${I.sail(22)}</div>
+      <div><div class="now-t">${esc(t(L, first ? 'firstRunTitle' : 'unsupportedTitle'))}</div>
+      <div class="now-m">${esc(t(L, first ? 'firstRunBody' : 'unsupportedBody'))}</div></div>
+    </section>`;
   }
-  if (s.current) {
-    return `<div class="src">
-      ${logo(s.current.platform)}
-      <div class="grow"><div class="t">${esc(s.current.title ?? S.untitled[L])}</div>
-      <div class="m">${esc(pname(s.current.platform, L))}<i class="dot"></i>${S.msgs[L](s.current.messageCount)}<i class="dot"></i>${S.usingCapture[L]}</div></div></div>`;
-  }
-  return `<div class="src empty"><span class="logo ghost">?</span>
-    <div class="grow"><div class="t">${S.notSupportedTitle[L]}</div><div class="m">${S.notSupportedMeta[L]}</div></div></div>`;
+  const rec = s.pageRecord;
+  const meta = rec
+    ? `<span class="num">${esc(t(L, 'lastRead', rec.messageCount, timeAgo(rec.updatedAt, s.now, L)))}</span>${rec.attachmentCount ? `<span class="sep">·</span><span>${rec.attachmentCount} ${esc(t(L, 'attachments'))}</span>` : ''}${rec.approxTokens ? `<span class="sep">·</span><span>${esc(t(L, 'tokensEst', fmtTokens(rec.approxTokens, L)))}</span>` : ''}`
+    : `<span>${esc(t(L, 'notRead'))}</span>`;
+  return `<section class="now rise">
+    <div class="eyebrow">${esc(t(L, 'thisChat'))}</div>
+    <div class="now-row">${logo(s.page.platform, 28)}
+      <div class="now-body"><div class="now-t" title="${esc(s.page.title ?? '')}">${esc(s.page.title ?? t(L, 'untitled'))}</div>
+      <div class="now-m">${esc(pname(s.page.platform, L))}<span class="sep">·</span>${meta}</div></div>
+    </div>
+  </section>`;
 }
 
-function grid(s: PopupState): string {
+function targets(s: PopupState): string {
   const L = s.lang;
-  return `<div class="grid" role="radiogroup">${PLATFORMS.map((p) => {
-    const on = p.id === s.target;
-    const self = (s.view === 'receipt' ? s.current?.platform ?? s.page?.platform : s.page?.platform) === p.id;
-    return `<button class="tg${on ? ' on' : ''}${self ? ' self' : ''}" data-act="target" data-id="${p.id}" role="radio" aria-checked="${on}"${self ? ' aria-disabled="true"' : ''}>
-      ${logo(p.id)}<span>${esc(p.name[L])}</span></button>`;
-  }).join('')}</div>`;
+  const src = s.page?.platform;
+  const shown = s.expanded ? s.targets : s.targets.filter((id) => id !== src).slice(0, 4);
+  const tiles = shown
+    .map((id) => {
+      const disabled = id === src;
+      const on = id === s.target && !disabled;
+      const pinned = s.pinned.includes(id);
+      return `<button class="tg${on ? ' on' : ''}" role="radio" aria-checked="${on}" data-act="target" data-id="${id}" ${disabled ? `disabled title="${esc(t(L, 'isSource'))}"` : ''} tabindex="${on ? 0 : -1}">
+        ${logo(id, 30)}<span class="tg-n">${esc(pname(id, L))}</span>${disabled ? `<span class="tg-s">${esc(t(L, 'isSource'))}</span>` : ''}
+        ${s.expanded && !disabled ? `<span class="pin${pinned ? ' on' : ''}" data-act="pin" data-id="${id}" role="button" aria-label="${esc(t(L, pinned ? 'unpin' : 'pin'))}" title="${esc(t(L, pinned ? 'unpin' : 'pin'))}">${I.pin(12)}</span>` : ''}
+      </button>`;
+    })
+    .join('');
+  return `<section class="tgs">
+    <div class="row-h"><span class="eyebrow">${esc(t(L, 'continueIn'))}</span><button class="link" data-act="expand" aria-expanded="${s.expanded}">${esc(t(L, s.expanded ? 'less' : 'more'))} ${s.expanded ? '' : `<span class="faint">${s.targets.length}</span>`}</button></div>
+    <div class="tg-grid${s.expanded ? ' all' : ''}" role="radiogroup" aria-label="${esc(t(L, 'continueIn'))}">${tiles}</div>
+  </section>`;
 }
 
-function exportMenu(s: PopupState): string {
+function primary(s: PopupState): string {
   const L = s.lang;
-  if (!s.menuOpen) return '';
-  return `<div class="menu" role="menu">
-    <button data-act="copy" role="menuitem">${I.copy}${S.copyAll[L]}</button>
-    <button data-act="export-full" role="menuitem">${I.up}${S.exportFull[L]}</button>
-    <button data-act="export-lite" role="menuitem">${I.shield}${S.exportLite[L]}</button>
-  </div>`;
+  if (!s.page) return `<button class="btn primary" disabled>${esc(t(L, 'ctaNoPage'))}</button>`;
+  const label = s.busy === 'go' ? t(L, 'reading') : t(L, 'cta', pname(s.target, L));
+  return `<button class="btn primary" data-act="go" ${s.busy ? 'disabled' : ''}>${esc(label)}${s.busy === 'go' ? '' : I.arrow(16)}</button>
+    ${s.shortcut ? `<div class="kbd-hint faint">${esc(s.shortcut)}</div>` : ''}`;
 }
 
-function notice(s: PopupState): string {
-  if (!s.notice) return '';
-  const icon = s.notice.kind === 'ok' ? I.check : s.notice.kind === 'info' ? I.info : I.warn;
-  return `<div class="note n-${s.notice.kind}" role="status">${icon}<span>${esc(s.notice.text).replace(/\n/g, '<br>')}</span></div>`;
+function secondary(s: PopupState): string {
+  const L = s.lang;
+  const zh = L === 'zh';
+  const placeTitle = s.current ? s.current.title ?? t(L, 'untitled') : '';
+  const item = (act: string, icon: string, label: string, disabled = false, extra = '') => `<button role="menuitem" data-act="${act}" ${extra} ${disabled ? 'disabled' : ''}>${icon}<span>${esc(label)}</span></button>`;
+  // One menu for everything that is not "continue": less on the first screen, nothing removed.
+  const more = s.menu === 'more'
+    ? `<div class="menu more" role="menu">
+        ${item('save', I.save(14), t(L, 'saveLocal'), !s.page || !!s.busy)}
+        ${item('place', I.place(14), placeTitle ? t(L, 'placeWhich', placeTitle) : t(L, 'placeHere'), !s.current || !s.page || !!s.busy)}
+        ${item('view-archive', I.file(14), zh ? '查看存档' : 'Open the archive', !s.current)}
+        ${item('export', I.export(14), zh ? '分享精简副本' : 'Share a compact copy', !s.current, 'data-fmt="lite"')}
+        <div class="menu-h">${esc(zh ? '导出为' : 'Export as')}</div>
+        <div class="menu-grid">${(['zip', 'md', 'json', 'txt', 'html'] as const).map((f) => `<button role="menuitem" data-act="export" data-fmt="${f}" ${!s.current ? 'disabled' : ''}>${f === 'zip' ? 'ZIP' : f === 'md' ? 'MD' : f.toUpperCase()}</button>`).join('')}</div>
+        <hr>${item('copy', I.copy(14), t(L, 'copyText'), !s.current)}
+      </div>`
+    : '';
+  return `<section class="sec two">
+    <button class="sec-b" data-act="choose" ${!s.page || s.busy ? 'disabled' : ''}>${I.sliders()}<span>${esc(t(L, 'chooseContent'))}</span></button>
+    <div class="sec-wrap"><button class="sec-b" data-act="menu" data-menu="more" aria-haspopup="menu" aria-expanded="${s.menu === 'more'}">${I.more()}<span>${esc(zh ? '更多操作' : 'More')}</span></button>${more}</div>
+  </section>`;
 }
 
-function cta(s: PopupState, mode: 'home' | 'receipt'): string {
-  const L = s.lang;
-  const tname = esc(pname(s.target, L));
-  if (s.busy) {
-    return `<button class="cta busy" disabled><span class="spin"></span>${S.reading[L]}</button>`;
-  }
-  if (mode === 'home' && s.page) {
-    const kbd = s.shortcut ? `<span class="k">${esc(s.shortcut)}</span>` : '';
-    return `<button class="cta" data-act="go">${S.takeAndGo[L](tname)}${I.arrow}${kbd}</button>`;
-  }
-  if (s.current) return `<button class="cta" data-act="open">${S.goWithCapture[L](tname)}${I.arrow}</button>`;
-  return `<button class="cta" disabled>${S.openChatFirst[L]}</button>`;
+export function outcomeChip(rec: HistoryRecord, lang: Lang): string {
+  const o = rec.lastOutcome;
+  if (!o) return `<span class="chip mute">${esc(t(lang, 'outcomeSaved'))}</span>`;
+  const cls = o === 'done' ? 'ok' : o === 'pending' ? 'info' : o === 'partial' ? 'warn' : 'bad';
+  const key = ({ done: 'outcomeDone', pending: 'outcomePending', partial: 'outcomePartial', failed: 'outcomeFailed' } as const)[o];
+  return `<span class="chip ${cls}">${esc(t(lang, key))}</span>`;
 }
 
 function recent(s: PopupState): string {
   const L = s.lang;
-  if (s.recent.length === 0) return '';
-  const rows = s.recent
-    .map((e) => {
-      const cur = e.id === s.current?.id;
-      const title = e.title ? esc(e.title) : esc(pname(e.platform, L));
-      const meta = [esc(pname(e.platform, L)), S.msgs[L](e.messageCount)];
-      if (e.ferriedTo) meta.push(S.ferriedTo[L](esc(pname(e.ferriedTo, L))));
-      else if (cur) meta.push(S.current[L]);
-      return `<div class="ri${cur ? ' cur' : ''}">
-        <button class="ri-main" data-act="pick" data-id="${esc(e.id)}">${logo(e.platform)}
-          <span class="grow"><span class="t">${title}</span><span class="m">${meta.join(' · ')}</span></span>
-          <span class="ago">${esc(timeAgo(e.exportedAt, s.now, L))}</span></button>
-        <button class="rm" data-act="remove" data-id="${esc(e.id)}" title="${S.removeOne[L]}" aria-label="${S.removeOne[L]}">${I.x}</button>
-      </div>`;
-    })
-    .join('');
-  return `<div class="lbl">${S.recent[L]}<button class="r link${s.confirmClear ? ' danger' : ''}" data-act="clear">${s.confirmClear ? S.confirmClear[L] : S.clearAll[L]}</button></div>
-    <div class="rc">${rows}</div>`;
+  const list = s.recent.slice(0, 3);
+  const rows = list.length
+    ? list
+        .map((r) => `<li class="rc rise">
+          <button class="rc-main" data-act="preview" data-id="${esc(r.id)}">
+            ${logo(r.platform, 22)}
+            <span class="rc-body"><span class="rc-t">${esc(r.title ?? t(L, 'untitled'))}</span>
+            <span class="rc-m faint">${esc(pname(r.platform, L))}${r.lastTarget ? ` → ${esc(pname(r.lastTarget, L))}` : ''}<span class="sep">·</span>${esc(t(L, 'msgs', r.messageCount))}<span class="sep">·</span>${esc(timeAgo(r.updatedAt, s.now, L))}</span></span>
+            ${outcomeChip(r, L)}
+          </button>
+          <span class="rc-acts">
+            <button class="icon-btn sm" data-act="again" data-id="${esc(r.id)}" title="${esc(t(L, 'retransfer'))}" aria-label="${esc(t(L, 'retransfer'))}">${I.retry(14)}</button>
+            <button class="icon-btn sm" data-act="rec-export" data-id="${esc(r.id)}" title="${esc(t(L, 'export'))}" aria-label="${esc(t(L, 'export'))}">${I.export(14)}</button>
+            <button class="icon-btn sm" data-act="delete" data-id="${esc(r.id)}" title="${esc(t(L, 'delete'))}" aria-label="${esc(t(L, 'delete'))}">${I.trash(14)}</button>
+          </span>
+        </li>`)
+        .join('')
+    : `<li class="rc-empty faint">${esc(t(L, 'noHistory'))}</li>`;
+  return `<section class="recent">
+    <div class="row-h"><span class="eyebrow">${esc(t(L, 'recent'))}</span><button class="link" data-act="history">${esc(t(L, 'viewAll'))} ${I.chevron(12)}</button></div>
+    <ul>${rows}</ul>
+  </section>`;
 }
 
 function footer(s: PopupState): string {
-  return `<footer class="ft"><span class="lock"><i></i>${S.localOnly[s.lang]}</span><span class="sp"></span>
-    <a href="https://github.com/TTNAN/ferry-ai" target="_blank" rel="noreferrer">${I.gh}GitHub</a></footer>`;
+  return `<footer class="ft"><span>${esc(t(s.lang, 'localNote'))}</span><a href="https://github.com/TTNAN/ferry-ai" target="_blank" rel="noopener" aria-label="GitHub">${I.github()}</a></footer>`;
 }
 
-function home(s: PopupState): string {
+function errorCard(s: PopupState): string {
+  if (!s.error) return '';
+  const e = errorText(s.error, s.lang);
+  return `<section class="err rise" role="alert">${I.alert(16)}<div><b>${esc(e.title)}</b><p>${esc(e.fix)}</p>
+    <div class="err-acts">${e.retryable ? `<button class="btn sm" data-act="go">${esc(t(s.lang, 'retry'))}</button>` : ''}<button class="btn sm ghost" data-act="dismiss">${esc(t(s.lang, 'ignoreContinue'))}</button>
+    ${s.error.code === 'CAPTURE_FAILED' || s.error.code === 'UNKNOWN' ? `<a class="btn sm ghost" href="https://github.com/TTNAN/ferry-ai/issues/new" target="_blank" rel="noopener">${esc(t(s.lang, 'openGithub'))}</a>` : ''}</div>
+    ${s.error.detail ? `<details><summary>${esc(t(s.lang, 'details'))}</summary><code>${esc(s.error.code)}: ${esc(s.error.detail)}</code></details>` : ''}</div></section>`;
+}
+
+// ---------- progress ----------
+
+const ORDER = ['capturing', 'packing', 'opening', 'uploading', 'verifying', 'ready'];
+
+export function progressView(s: PopupState): string {
   const L = s.lang;
-  const last = s.lastTarget ? S.lastTarget[L](esc(pname(s.lastTarget, L))) : '';
-  const canPlace = Boolean(s.page && s.current);
-  const hasCurrent = Boolean(s.current);
-  return `
-    <div class="lbl first">${S.currentChat[L]}<span class="r">${s.page ? S.autoDetected[L] : ''}</span></div>
-    ${sourceCard(s)}
-    <div class="lbl">${S.ferryTo[L]}<span class="r">${last}</span></div>
-    ${grid(s)}
-    ${cta(s, 'home')}
-    <div class="row2">
-      <button class="sec" data-act="take"${s.page && !s.busy ? '' : ' disabled'}>${I.down}${S.takeOnly[L]}</button>
-      <button class="sec" data-act="place"${canPlace && !s.busy ? '' : ' disabled'}>${I.place}${S.placeHere[L]}</button>
-      <div class="mwrap"><button class="sec${s.menuOpen ? ' open' : ''}" data-act="menu"${hasCurrent ? '' : ' disabled'}>${I.up}${S.export[L]} ▾</button>${exportMenu(s)}</div>
+  const j = s.job!;
+  const idx = ORDER.indexOf(j.status === 'pending' ? 'capturing' : j.status);
+  const failed = j.status === 'failed' || j.status === 'cancelled';
+  const steps = ORDER.map((st, i) => {
+    const label = st === 'capturing' ? t(L, 'stCapturing') : st === 'packing' ? t(L, 'stPacking') : st === 'opening' ? t(L, 'stOpening', pname(j.to, L)) : st === 'uploading' ? t(L, 'stUploading') : st === 'verifying' ? t(L, 'stVerifying') : t(L, 'stReady');
+    const state = failed && i === Math.max(0, idx) ? 'fail' : i < idx || j.status === 'ready' ? 'done' : i === idx ? 'active' : 'wait';
+    return `<li class="ps ${state}"><span class="ps-ic">${state === 'done' ? `<span class="draw">${I.check(12)}</span>` : state === 'fail' ? I.x(12) : ''}</span>${esc(label)}</li>`;
+  }).join('');
+  const err = j.error ? errorText(j.error, L) : null;
+  return `<section class="prog">
+    <div class="prog-t">${esc(pname(j.from, L))} <span class="faint">→</span> ${esc(pname(j.to, L))}</div>
+    <div class="prog-s faint">${esc(j.title ?? t(L, 'untitled'))}</div>
+    <div class="route-host" data-route></div>
+    <ol class="steps" aria-live="polite">${steps}</ol>
+    ${err ? `<div class="err" role="alert">${I.alert(16)}<div><b>${esc(err.title)}</b><p>${esc(err.fix)}</p>${err.detail ? `<details><summary>${esc(t(L, 'details'))}</summary><code>${esc(j.error!.code)}: ${esc(err.detail)}</code></details>` : ''}</div></div>` : ''}
+    <div class="prog-acts">
+      ${failed ? `<button class="btn" data-act="retry-job">${I.retry(14)}${esc(t(L, 'retry'))}</button><button class="btn ghost" data-act="copy">${I.copy(14)}${esc(t(L, 'copyManual'))}</button><button class="btn ghost" data-act="back">${esc(t(L, 'done'))}</button>` : `<button class="btn ghost" data-act="cancel-job">${esc(t(L, 'cancel'))}</button>`}
     </div>
-    ${notice(s)}
-    ${recent(s)}`;
+  </section>`;
 }
 
-function ring(pct: number, ok: boolean, lang: Lang, partial = false): string {
-  const C = 2 * Math.PI * 24;
-  const off = C * (1 - pct / 100);
-  return `<div class="ring"><svg width="60" height="60" viewBox="0 0 58 58" aria-hidden="true">
-    <defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--acc)"/><stop offset="1" stop-color="var(--acc2)"/></linearGradient></defs>
-    <circle cx="29" cy="29" r="24" fill="none" stroke="var(--panel2)" stroke-width="6"/>
-    <circle cx="29" cy="29" r="24" fill="none" stroke="${ok && !partial ? 'url(#rg)' : 'var(--warn)'}" stroke-width="6" stroke-linecap="round"
-      stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" transform="rotate(-90 29 29)"/></svg>
-    <div class="v"><b>${partial ? "?" : `${pct}%`}</b><small>${partial ? S.maybeIncomplete[lang] : ok ? S.noLoss[lang] : S.someLoss[lang]}</small></div></div>`;
+// ---------- receipt ----------
+
+function stateChip(a: AttachmentDelivery, lang: Lang): string {
+  const map = { accepted: ['ok', 'stAccepted'], submitted: ['info', 'stSubmitted'], unverified: ['info', 'stUnverified'], rejected: ['bad', 'stRejected'], undelivered: ['bad', 'stUndelivered'], excluded: ['mute', 'stExcluded'] } as const;
+  const [cls, key] = map[a.state];
+  return `<span class="chip ${cls}">${esc(t(lang, key))}</span>`;
 }
 
-function receipt(s: PopupState): string {
+function whyOf(a: AttachmentDelivery, lang: Lang): string {
+  if (a.state === 'submitted') return t(lang, 'whyPending');
+  if (a.state === 'unverified') return t(lang, 'whyUnverified');
+  if (a.state === 'accepted') return a.via === 'archive' ? t(lang, 'viaArchive') : t(lang, 'viaFile');
+  const base = a.reason === 'not-read' ? t(lang, 'whyNotRead') : a.reason === 'text-only' ? t(lang, 'whyTextOnly') : a.reason === 'not-accepted-type' ? t(lang, 'whyType') : a.reason === 'site-rejected' ? t(lang, 'whySite') : a.reason === 'excluded' ? t(lang, 'whyExcluded') : '';
+  return a.sourceReason ? `${base} ${a.sourceReason}` : base;
+}
+
+const FIELD_STATUS: Record<string, [string, 'fPreserved' | 'fConverted' | 'fRaw' | 'fNotProvided' | 'fUnobservable' | 'fLost']> = {
+  preserved: ['ok', 'fPreserved'], converted: ['info', 'fConverted'], 'raw-retained': ['info', 'fRaw'], 'not-provided': ['mute', 'fNotProvided'], unobservable: ['warn', 'fUnobservable'], lost: ['bad', 'fLost'],
+};
+
+/** The transfer receipt: outcome, the numbers that matter, three stages, files, then technical fields folded. */
+export function receiptHtml(m: ReceiptModel, lang: Lang): string {
+  const L = lang;
+  const r = m.report;
+  const c = r ? reportCounts(r) : null;
+  const outcome = r ? reportOutcome(r) : 'saved';
+  const title = outcome === 'done' ? t(L, 'rcPlaced') : outcome === 'pending' ? t(L, 'rcPending') : outcome === 'partial' ? t(L, 'rcPartial') : outcome === 'failed' ? t(L, 'rcFailed') : t(L, 'rcSaved');
+  const zh = L === 'zh';
+  const toName = m.to ? pname(m.to, L) : '';
+  const tone = outcome === 'done' ? 'ok' : outcome === 'pending' ? 'info' : outcome === 'saved' ? 'ok' : outcome === 'partial' ? 'warn' : 'bad';
+  const cap = m.capture;
+  const msgsRead = r ? r.source.messages : cap!.messages;
+  const msgsPlaced = r ? r.target.messagesPlaced : cap!.messages;
+  const filesTotal = r ? c!.attachmentsTotal : cap!.attachments;
+  const filesOk = r ? c!.delivered + c!.pending : cap!.attachmentsRead;
+  const branches = r ? r.source.branches : cap!.branches;
+  const bytes = r ? r.archive.bytes : cap!.bytes;
+  const stat = (label: string, value: string, warn = false) => `<div class="st${warn ? ' warn' : ''}"><div class="st-v num">${value}</div><div class="st-l">${esc(label)}</div></div>`;
+  const how = r ? (r.target.format === 'zip' ? t(L, 'howZip') : r.target.format === 'transcript-md' ? t(L, 'howMd') : r.target.format === 'transcript-txt' ? t(L, 'howTxt') : t(L, 'howPaste')) : '';
+  const problems = r ? r.target.attachments.filter((a) => a.state !== 'accepted') : [];
+  const atts = r ? r.target.attachments : [];
+  const stages = r
+    ? `<ol class="stages">
+        <li class="sg done"><span class="sg-n">1</span><div><b>${esc(t(L, 'stage1'))}</b><p>${esc(t(L, 's1line', r.source.messages, r.source.attachments, r.source.attachmentsRead))}${r.source.partial ? ` <span class="warn-t">${esc(t(L, 's1partial'))}</span>` : ''}</p></div></li>
+        <li class="sg done"><span class="sg-n">2</span><div><b>${esc(t(L, 'stage2'))}</b><p>${esc(t(L, 's2line', r.archive.messages, r.archive.attachmentsSaved, fmtSize(r.archive.bytes)))}</p></div></li>
+        <li class="sg ${outcome === 'failed' ? 'fail' : outcome === 'done' ? 'done' : 'warn'}"><span class="sg-n">3</span><div><b>${esc(t(L, 'stage3'))}</b><p>${r.target.messagesPlaced ? esc(t(L, 's3line', r.target.messagesPlaced, how)) : esc(t(L, 's3none'))}${r.target.draftKept ? ` ${esc(t(L, 'draftKept'))}` : ''}</p></div></li>
+      </ol>`
+    : '';
+  const fileList = atts.length
+    ? `<details class="files"${problems.length ? ' open' : ''}><summary>${esc(t(L, 'attachments'))} <span class="faint num">${filesOk}/${filesTotal}</span></summary><ul>${atts
+        .map((a) => `<li><span class="f-n" title="${esc(a.filename)}">${I.file(14)}${esc(a.filename)}</span>${stateChip(a, L)}<span class="f-w faint">${esc(whyOf(a, L))}</span></li>`)
+        .join('')}</ul></details>`
+    : '';
+  const lostFields = m.fields.filter((f) => f.status === 'lost' || f.status === 'unobservable');
+  const fields = m.fields.length
+    ? `<details class="tech"${lostFields.length && !r ? ' open' : ''}><summary>${esc(t(L, 'techFields'))} <span class="faint num">${m.fields.length}</span></summary><ul>${m.fields
+        .map((f) => {
+          const [cls, key] = FIELD_STATUS[f.status] ?? ['mute', 'fNotProvided'];
+          return `<li><span class="f-n">${esc(f.field)}</span><span class="chip ${cls}">${esc(t(L, key))}</span>${f.detail ? `<span class="f-w faint">${esc(f.detail)}</span>` : ''}</li>`;
+        })
+        .join('')}</ul></details>`
+    : '';
+  const err = r?.target.error && r.target.error.code !== 'VERIFICATION_UNKNOWN' ? errorText(r.target.error, L) : null;
+  // First screen: the result people care about, in plain words. The engineering detail folds away.
+  const missing = problems.filter((a) => a.state === 'rejected' || a.state === 'undelivered').length;
+  const pendingN = problems.filter((a) => a.state === 'submitted' || a.state === 'unverified').length;
+  const headline = !r ? title
+    : outcome === 'done' ? (zh ? `已准备好在 ${toName} 中继续` : `Ready to continue in ${toName}`)
+    : outcome === 'pending' ? (zh ? `已放入 ${toName} · 附件待确认` : `Placed in ${toName} · files unconfirmed`)
+    : outcome === 'partial' ? (zh ? `${msgsPlaced} 条消息已放入 ${toName}` : `${msgsPlaced} messages placed in ${toName}`)
+    : (zh ? `没能放入 ${toName}` : `Could not place it in ${toName}`);
+  const lines: Array<[string, string]> = !r ? [] : outcome === 'failed' ? [] : [
+    ['', zh ? `${msgsPlaced} 条消息` : `${msgsPlaced} messages`],
+    ...(filesTotal ? [[missing ? 'warn' : '', missing ? (zh ? `${missing} 个附件需要手动补充` : `${missing} ${missing === 1 ? 'file needs' : 'files need'} adding by hand`) : (zh ? `${filesOk} 个附件` : `${filesOk} ${filesOk === 1 ? 'file' : 'files'}`)] as [string, string]] : []),
+    ...(pendingN ? [['info', zh ? `${pendingN} 个附件待确认（页面还没确认上传完成）` : `${pendingN} ${pendingN === 1 ? 'file' : 'files'} unconfirmed (the page has not confirmed the upload)`] as [string, string]] : []),
+    ...(outcome === 'done' ? [['', zh ? '所有选中内容已放入目标页面' : 'Everything you picked is on the target page'] as [string, string]] : []),
+  ];
+  return `<section class="rcpt ${tone}">
+    <div class="rc-route">${logo(m.from, 22)}<span class="faint">${I.arrow(14)}</span>${m.to ? logo(m.to, 22) : `<span class="chip mute">${esc(t(L, 'rcSaved'))}</span>`}<span class="rc-path">${esc(pname(m.from, L))}${m.to ? ` → ${esc(pname(m.to, L))}` : ''}</span></div>
+    <h2 class="rc-h"><span class="rc-mark ${tone}">${tone === 'bad' ? I.x(14) : tone === 'warn' ? I.alert(14) : tone === 'info' ? I.clock(14) : `<span class="draw">${I.check(14)}</span>`}</span>${esc(headline)}</h2>
+    <p class="rc-sub muted">${esc(m.title ?? t(L, 'untitled'))}</p>
+    ${err ? `<div class="err" role="alert">${I.alert(16)}<div><b>${esc(err.title)}</b><p>${esc(err.fix)}</p></div></div>` : ''}
+    <ul class="rc-lines">${lines.map(([cls, txt]) => `<li class="${cls}">${esc(txt)}</li>`).join('')}</ul>
+    ${r && outcome !== 'failed' ? `<p class="rc-wait">${esc(outcome === 'pending' ? (zh ? '附件状态待确认：请在目标页面看一眼附件是否上传完成，再自己点发送。' : 'File status unconfirmed: check on the target page that the upload finished, then press send yourself.') : (zh ? '等待你检查并发送。' : 'Review it and press send yourself.'))}</p>` : ''}
+    ${problems.length ? fileList : ''}
+    <details class="rc-more"><summary>${esc(zh ? '查看详细回执' : 'Full receipt')}</summary>
+      <div class="stats">
+        ${stat(t(L, 'statMsgs'), `${msgsPlaced} / ${msgsRead}`, msgsPlaced < msgsRead)}
+        ${filesTotal ? stat(t(L, 'statFiles'), `${filesOk} / ${filesTotal}`, filesOk < filesTotal) : ''}
+        ${stat(t(L, 'statBranches'), `${branches}`)}
+        ${stat(t(L, 'statTokens'), fmtTokens(m.tokens, L))}
+        ${stat(t(L, 'statSize'), fmtSize(bytes))}
+      </div>
+      ${stages}
+      ${problems.length ? '' : fileList}
+      ${fields}
+    </details>
+  </section>`;
+}
+
+function receiptView(s: PopupState): string {
   const L = s.lang;
-  const r = s.receipt;
-  const m = receiptModel(r, L);
-  const title = r?.manifest?.title ?? s.current?.title ?? S.untitled[L];
-  const tokens = s.current?.approxTokens ?? 0;
-  const partial = Boolean(r?.warnings?.length);
-  const lost = m?.totals.lost ?? 0;
-  const head = `<div class="ok-hd">${ring(m?.percent ?? 100, (m?.totals.lost ?? 0) === 0, L, partial)}
-    <div class="grow"><h3>${partial ? `${S.capturedPartial[L]}<span class="okc warn">${I.warn}</span>` : lost ? `${S.capturedLost[L](lost)}<span class="okc warn">${I.warn}</span>` : `${S.verified[L]}<span class="okc">${I.check}</span>`}</h3>
-    <p class="tt">${esc(title)}</p>
-    <p>${esc(pname(r?.platform ?? '', L))}${tokens ? ` · ${S.tokensMeta[L](fmtTokens(tokens, L))}` : ''}</p></div></div>`;
-  const stats = `<div class="stats">
-    <div class="st"><b>${r?.manifest?.messageCount ?? 0}</b><span>${S.statMsgs[L]}</span></div>
-    <div class="st"><b>${r?.manifest?.attachmentCount ?? 0}</b><span>${S.statAtt[L]}</span></div>
-    <div class="st"><b>${r?.branchCount ?? 0}</b><span>${S.statBranches[L]}</span></div>
-    <div class="st"><b>${r?.archiveBytes ? fmtSize(r.archiveBytes).replace(/ (KB|MB)$/, '<small> $1</small>') : '-'}</b><span>${S.statSize[L]}</span></div></div>`;
-  let body = '';
-  if (m) {
-    const t = m.totals;
-    const segs = [
-      [t.preserved, 'var(--ok)'], [t.converted, 'var(--info)'], [t.rawRetained, 'var(--violet)'], [t.lost, 'var(--bad)'],
-    ].filter(([n]) => (n as number) > 0).map(([n, c]) => `<i style="flex:${n};background:${c}"></i>`).join('');
-    const lg = (n: number, c: string, label: string, always = false) =>
-      n > 0 || always ? `<span><i style="background:${c}"></i>${label} <b>${n}</b></span>` : '';
-    const chipCls: Record<ReceiptRow['chip'], [string, string]> = {
-      converted: ['c-info', S.chipConverted[L]], raw: ['c-violet', S.chipRaw[L]], kept: ['c-ok', S.chipKept[L]], lost: ['c-bad', S.chipLost[L]],
-    };
-    const shown = m.rows.slice(0, 5);
-    const rows = shown.length
-      ? `<div class="det">${shown.map((x) => `<div class="ln"><span class="chip ${chipCls[x.chip][0]}">${chipCls[x.chip][1]}</span><span class="grow ell">${esc(x.label)}</span><span class="n">${esc(x.right)}</span></div>`).join('')}${
-          m.rows.length > shown.length ? `<div class="ln more">${S.moreItems[L](m.rows.length - shown.length)}</div>` : ''}</div>`
-      : '';
-    const allOk = m.rows.every((x) => x.chip === 'kept') ? `<div class="note n-ok">${I.check}<span>${S.allPreserved[L]}</span></div>` : '';
-    body = `<div class="lbl">${S.receipt[L]}<span class="r">${S.itemsTotal[L](t.all)}</span></div>
-      <div class="bar">${segs}</div>
-      <div class="legend">${lg(t.preserved, 'var(--ok)', S.lgPreserved[L])}${lg(t.converted, 'var(--info)', S.lgConverted[L])}${lg(t.rawRetained, 'var(--violet)', S.lgRaw[L])}${lg(t.lost, 'var(--bad)', S.lgLost[L], true)}</div>
-      ${rows}${allOk}`;
-  }
-  const warns = r?.warnings?.length ? `<div class="note n-warn">${I.warn}<span>${S.warningsHeader[L]}<br>${r.warnings.map((w: string) => esc(w)).join('<br>')}</span></div>` : '';
-  const long = tokens > LONG_CHAT_TOKENS ? `<div class="note n-warn">${I.warn}<span>${S.longNote[L](fmtTokens(tokens, L))}</span></div>` : '';
-  const raw = r?.rawIncluded ? `<div class="note n-info">${I.info}<span>${S.rawNote[L]}</span></div>` : '';
-  return `${head}${stats}${body}${warns}${long}${raw}
-    <div class="lbl">${S.ferryTo[L]}</div>${grid(s)}
-    ${cta(s, 'receipt')}
-    <div class="row2">
-      <button class="sec" data-act="place"${s.page && s.current ? '' : ' disabled'}>${I.place}${S.placeHere[L]}</button>
-      <div class="mwrap"><button class="sec${s.menuOpen ? ' open' : ''}" data-act="menu">${I.up}${S.export[L]} ▾</button>${exportMenu(s)}</div>
+  const m = s.receipt!;
+  const r = m.report;
+  const problems = r ? r.target.attachments.some((a) => a.state === 'rejected' || a.state === 'undelivered') : false;
+  const failed = r ? reportOutcome(r) === 'failed' : false;
+  return `${receiptHtml(m, L)}
+    <div class="rc-acts">
+      ${problems ? `<button class="btn sm" data-act="dl-missing">${I.save(14)}${esc(t(L, 'downloadMissing'))}</button>` : ''}
+      ${r && (problems || failed || reportOutcome(r) === 'pending') ? `<button class="btn sm" data-act="retry-job">${I.retry(14)}${esc(t(L, 'retryUpload'))}</button>` : ''}
+      ${r ? `<button class="btn sm ghost" data-act="copy">${I.copy(14)}${esc(t(L, 'copyManual'))}</button>` : ''}
+      <button class="btn sm ${r && !problems ? '' : 'ghost'}" data-act="back">${esc(t(L, problems ? 'ignoreContinue' : 'done'))}</button>
+    </div>`;
+}
+
+function noticeView(s: PopupState): string {
+  const L = s.lang;
+  return `<section class="notice rise">${I.shield(22)}<h2>${esc(t(L, 'noticeTitle'))}</h2><p>${esc(t(L, 'noticeBody'))}</p>
+    <button class="btn primary" data-act="notice-ok">${esc(t(L, 'noticeOk'))}</button><button class="btn ghost" data-act="back">${esc(t(L, 'cancel'))}</button></section>`;
+}
+
+export function lengthView(lv: LengthView, lang: Lang, cancelAct = 'back'): string {
+  const L = lang;
+  return `<section class="len rise">${I.alert(20)}
+    <h2>${esc(t(L, lv.level === 'very-long' ? 'lenVeryTitle' : 'lenTitle'))}</h2>
+    <div class="len-stats num"><span>${esc(t(L, 'tokensEst', fmtTokens(lv.tokens, L)))}</span><span>${esc(t(L, 'msgs', lv.messages))}</span>${lv.attachments ? `<span>${lv.attachments} ${esc(t(L, 'attachments'))}</span>` : ''}<span>${fmtSize(lv.bytes)}</span></div>
+    <p class="muted">${esc(t(L, 'lenBody'))}</p>
+    <div class="len-opts">
+      <button class="opt" data-act="len" data-mode="full">${esc(t(L, 'lenFull'))}</button>
+      <button class="opt" data-act="len" data-mode="last">${esc(t(L, 'lenLast', lv.lastN))}</button>
+      ${lv.parts > 1 ? `<button class="opt" data-act="len" data-mode="split">${esc(t(L, 'lenSplit', lv.parts))}</button>` : ''}
+      <button class="opt" data-act="len" data-mode="lite">${esc(t(L, 'lenLite'))}</button>
+      <button class="opt" data-act="len" data-mode="custom">${esc(t(L, 'lenCustom'))}</button>
+      <button class="opt" data-act="len" data-mode="download">${esc(t(L, 'lenDownload'))}</button>
     </div>
-    ${notice(s)}`;
+    <button class="btn ghost" data-act="${cancelAct}">${esc(t(L, 'cancel'))}</button>
+  </section>`;
 }
 
 export function renderPopup(s: PopupState): string {
-  return `<div class="ferry" data-theme="${s.theme}" lang="${s.lang === 'zh' ? 'zh-CN' : 'en'}">
+  let body: string;
+  if (s.view === 'progress' && s.job) body = progressView(s);
+  else if (s.view === 'receipt' && s.receipt) body = receiptView(s);
+  else if (s.view === 'notice') body = noticeView(s);
+  else if (s.view === 'length' && s.length) body = lengthView(s.length, s.lang);
+  else body = `${errorCard(s)}${currentCard(s)}${targets(s)}<div class="cta-wrap">${primary(s)}</div>${secondary(s)}${recent(s)}`;
+  return `<div class="ferry pop" data-theme="${s.theme}" lang="${s.lang === 'zh' ? 'zh-CN' : 'en'}">
     ${header(s)}
-    <main class="body">${s.view === 'receipt' ? receipt(s) : home(s)}</main>
-    ${footer(s)}
+    <main class="body" data-view="${s.view}">${body}</main>
+    ${s.view === 'home' ? footer(s) : ''}
+    ${s.toast ? `<div class="toast ${s.toast.kind === 'bad' ? 'bad' : ''}" role="status">${esc(s.toast.text)}</div>` : ''}
   </div>`;
 }
 
-export const POPUP_CSS = `
-@font-face{font-family:'Inter';src:url('fonts/inter-latin-400-normal.woff2') format('woff2');font-weight:400;font-display:swap}
-@font-face{font-family:'Inter';src:url('fonts/inter-latin-600-normal.woff2') format('woff2');font-weight:500 600;font-display:swap}
-@font-face{font-family:'Inter';src:url('fonts/inter-latin-700-normal.woff2') format('woff2');font-weight:700;font-display:swap}
-${themeCss('.ferry')}
-*{box-sizing:border-box}
-html,body{margin:0;padding:0;background:transparent}
-.ferry{width:360px;font:13px/1.45 ${FONT_STACK};color:var(--tx);background:var(--wash);-webkit-font-smoothing:antialiased;font-feature-settings:'tnum' 1}
-.ferry button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
-.ferry button:disabled{cursor:not-allowed}
-.ferry button:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
-.grow{flex:1;min-width:0}
-.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hd{display:flex;align-items:center;gap:9px;padding:14px 16px 10px}
-.brandmark{width:30px;height:30px;border-radius:8px;box-shadow:0 4px 12px -4px rgba(0,0,0,.45)}
-.brand{display:flex;align-items:baseline;gap:6px}
-.brand b{font-weight:700;font-size:15.5px;letter-spacing:-.01em}
-.brand .zh{font-family:${SERIF_STACK};font-weight:700;font-size:16.5px;background:linear-gradient(120deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
-.ver{font-size:10.5px;color:var(--tx3);font-weight:500}
-.sp{flex:1}
-.ib{width:28px;height:28px;border-radius:9px;display:grid!important;place-items:center;color:var(--tx2)!important;border:1px solid var(--line)!important;background:var(--panel)!important}
-.ib:hover,.pill:hover{color:var(--tx)!important;border-color:var(--line2)!important}
-.pill{height:28px;padding:0 10px!important;border-radius:9px;font-size:11.5px;font-weight:600;color:var(--tx2)!important;border:1px solid var(--line)!important;background:var(--panel)!important}
-.body{padding:0 16px 14px}
-.lbl{font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--tx3);margin:14px 2px 8px;display:flex;align-items:center;gap:8px}
-.lbl.first{margin-top:4px}
-.lbl .r{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500;color:var(--tx3)}
-.lbl .link:hover{color:var(--tx2)}
-.lbl .danger{color:var(--bad)!important;font-weight:600}
-.src{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:12px;display:flex;gap:11px;align-items:center}
-.logo{width:34px;height:34px;border-radius:10px;overflow:hidden;flex:none;display:grid;place-items:center;background:var(--tilebg);box-shadow:0 0 0 1px var(--line)}
-.logo img{width:100%;height:100%;object-fit:cover;display:block}
-.logo.ghost{background:var(--panel2);color:var(--tx3);font-weight:700;box-shadow:none}
-.src .t{font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.src .m{font-size:11.5px;color:var(--tx2);margin-top:2px;display:flex;gap:6px;align-items:center;white-space:nowrap;overflow:hidden}
-.src.empty .t{color:var(--tx2)}
-.dot{width:3px;height:3px;border-radius:50%;background:var(--tx3);flex:none}
-.badge{font-size:10.5px;font-weight:600;padding:3px 8px;border-radius:999px;color:var(--ok);background:color-mix(in srgb,var(--ok) 15%,transparent);white-space:nowrap}
-.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
-.tg{border:1px solid var(--line)!important;background:var(--panel)!important;border-radius:12px;padding:10px 4px 8px!important;display:flex!important;flex-direction:column;align-items:center;gap:6px;font-size:11px;color:var(--tx2)!important;font-weight:500;position:relative;text-align:center!important;transition:transform .12s ease,border-color .12s ease}
-.tg:hover{border-color:var(--line2)!important;transform:translateY(-1px)}
-.tg .logo{width:28px;height:28px;border-radius:8px}
-.tg.on{color:var(--tx)!important;font-weight:600;border:1.5px solid transparent!important;background:linear-gradient(var(--bg2),var(--bg2)) padding-box,linear-gradient(135deg,var(--acc),var(--acc2)) border-box!important;box-shadow:0 8px 20px -10px color-mix(in srgb,var(--acc) 70%,transparent)}
-.tg.on::after{content:"";position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--acc)}
-.tg.self:not(.on){opacity:.45;cursor:not-allowed}
-.cta{margin-top:14px;width:100%;height:46px;border-radius:13px;display:flex!important;align-items:center;justify-content:center;gap:9px;font-weight:700;font-size:14px;color:var(--onacc)!important;background:linear-gradient(110deg,var(--acc) 0%,var(--acc2) 100%)!important;box-shadow:var(--glow);position:relative;overflow:hidden;transition:filter .15s ease,transform .1s ease}
-.cta::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.26),transparent 55%);pointer-events:none}
-.cta:hover:not(:disabled){filter:brightness(1.06)}
-.cta:active:not(:disabled){transform:translateY(1px)}
-.cta:disabled:not(.busy){background:var(--panel2)!important;color:var(--tx3)!important;box-shadow:none}
-.cta:disabled:not(.busy)::before{display:none}
-.cta .k{font-size:10.5px;font-weight:600;opacity:.75;border:1px solid currentColor;border-radius:5px;padding:0 5px;margin-left:2px}
-.spin{width:15px;height:15px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:sp .8s linear infinite}
-@keyframes sp{to{transform:rotate(360deg)}}
-.row2{display:flex;gap:7px;margin-top:8px}
-.row2>*{flex:1;min-width:0}
-.sec{width:100%;height:36px;border-radius:11px;border:1px solid var(--line)!important;background:var(--panel)!important;display:flex!important;align-items:center;justify-content:center;gap:6px;font-size:12px;font-weight:550;white-space:nowrap}
-.sec svg{color:var(--tx2);flex:none}
-.sec:hover:not(:disabled),.sec.open{border-color:var(--line2)!important}
-.sec:disabled{opacity:.45}
-.mwrap{position:relative}
-.menu{position:absolute;right:0;bottom:42px;z-index:5;min-width:250px;padding:6px;border-radius:13px;background:var(--bg2);border:1px solid var(--line2);box-shadow:var(--shadow)}
-.menu button{display:flex!important;width:100%;align-items:center;gap:9px;padding:9px 10px!important;border-radius:9px;font-size:12.5px}
-.menu button svg{color:var(--tx2);flex:none}
-.menu button:hover{background:var(--panel2)!important}
-.note{display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:11.5px;line-height:1.5;color:var(--tx2);padding:9px 11px;border-radius:11px;border:1px solid}
-.note svg{flex:none;margin-top:2px}
-.n-info{background:color-mix(in srgb,var(--info) 8%,transparent);border-color:color-mix(in srgb,var(--info) 20%,transparent)}.n-info svg{color:var(--info)}
-.n-ok{background:color-mix(in srgb,var(--ok) 8%,transparent);border-color:color-mix(in srgb,var(--ok) 22%,transparent)}.n-ok svg{color:var(--ok)}
-.n-warn{background:color-mix(in srgb,var(--warn) 9%,transparent);border-color:color-mix(in srgb,var(--warn) 24%,transparent)}.n-warn svg{color:var(--warn)}
-.n-err{background:color-mix(in srgb,var(--bad) 9%,transparent);border-color:color-mix(in srgb,var(--bad) 26%,transparent)}.n-err svg{color:var(--bad)}
-.rc{display:flex;flex-direction:column;gap:6px}
-.ri{position:relative;border-radius:12px;border:1px solid var(--line);background:var(--panel)}
-.ri.cur{border-color:color-mix(in srgb,var(--acc) 45%,transparent);background:color-mix(in srgb,var(--acc) 7%,var(--panel))}
-.ri-main{display:flex!important;align-items:center;gap:10px;width:100%;padding:8px 34px 8px 10px!important}
-.ri .logo{width:26px;height:26px;border-radius:7px}
-.ri .t{display:block;font-size:12.5px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ri .m{display:block;font-size:10.5px;color:var(--tx3);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ri .ago{color:var(--tx3);font-size:10.5px;white-space:nowrap}
-.ri .rm{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:20px;height:20px;border-radius:6px;display:grid!important;place-items:center;color:var(--tx3)!important;opacity:0;transition:opacity .12s}
-.ri:hover .rm,.ri .rm:focus-visible{opacity:1}
-.ri:hover .ago{visibility:hidden}
-.ri .rm:hover{background:var(--panel2)!important;color:var(--bad)!important}
-.ft{display:flex;align-items:center;gap:8px;padding:10px 16px;border-top:1px solid var(--line);font-size:10.5px;color:var(--tx3)}
-.ft a{color:var(--tx2);text-decoration:none;display:flex;align-items:center;gap:5px}
-.ft a:hover{color:var(--tx)}
-.lock{display:flex;align-items:center;gap:6px}
-.lock i{width:6px;height:6px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 22%,transparent)}
-.ok-hd{display:flex;align-items:center;gap:12px;margin-top:2px}
-.ring{width:60px;height:60px;flex:none;position:relative}
-.ring .v{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
-.ring .v b{font-size:12.5px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
-.ring .v small{font-size:9px;font-weight:600;color:var(--tx3)}
-.ok-hd h3{margin:0;font-size:15px;font-weight:650;display:flex;align-items:center;gap:6px}
-.okc{color:var(--ok);display:flex}.okc.warn{color:var(--warn)}
-.ok-hd p.tt{color:var(--tx);font-weight:550;margin-top:3px}
-.ok-hd p{margin:1px 0 0;font-size:11.5px;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px}
-.st{border:1px solid var(--line);background:var(--panel);border-radius:11px;padding:8px 9px}
-.st b{display:block;font-size:17px;font-weight:700;letter-spacing:-.02em}
-.st b small{font-size:11px;font-weight:600}
-.st span{font-size:10.5px;color:var(--tx3)}
-.bar{display:flex;height:7px;border-radius:99px;overflow:hidden;gap:2px}
-.bar i{display:block;height:100%}
-.legend{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:11px;color:var(--tx2)}
-.legend span{display:flex;align-items:center;gap:5px}
-.legend i{width:7px;height:7px;border-radius:2px;display:block}
-.legend b{color:var(--tx);font-weight:650}
-.det{margin-top:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
-.det .ln{display:flex;align-items:center;gap:8px;padding:8px 11px;font-size:11.5px;border-top:1px solid var(--line)}
-.det .ln:first-child{border-top:0}
-.det .ln .n{color:var(--tx3);font-size:11px;white-space:nowrap;max-width:46%;overflow:hidden;text-overflow:ellipsis}
-.det .more{color:var(--tx3);justify-content:center}
-.chip{font-size:10px;font-weight:650;padding:2px 7px;border-radius:6px;white-space:nowrap;flex:none}
-.c-info{color:var(--info);background:color-mix(in srgb,var(--info) 14%,transparent)}
-.c-ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
-.c-violet{color:var(--violet);background:color-mix(in srgb,var(--violet) 15%,transparent)}
-.c-bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
-.c-m{color:var(--tx2);background:var(--panel2)}
+export const RECEIPT_CSS = `
+.rcpt{padding:4px 0 0}
+.rc-route{display:flex;align-items:center;gap:8px;color:var(--tx2);font-size:12px}
+.rc-path{margin-left:2px}
+.rc-h{display:flex;align-items:center;gap:10px;font-size:18px;line-height:1.3;font-weight:650;letter-spacing:-.015em;margin:14px 0 2px}
+.rc-mark{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;flex:none}
+.rc-mark.ok{background:var(--accsoft);color:var(--acc)}.rc-mark.info{background:color-mix(in srgb,var(--info) 14%,transparent);color:var(--info)}
+.rc-mark.warn{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}.rc-mark.bad{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.rc-sub{margin:0 0 10px 34px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rc-wait{margin:0 0 12px;font-size:12.5px;color:var(--tx2);line-height:1.55}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(64px,1fr));gap:1px;background:var(--line);border-radius:12px;overflow:hidden;margin:4px 0 14px}
+.st{background:var(--card);padding:10px 10px 9px}
+.st-v{font-size:15px;font-weight:650;letter-spacing:-.01em;white-space:nowrap}.st.warn .st-v{color:var(--warn)}
+.st-l{font-size:11px;color:var(--tx3);margin-top:1px}
+.stages{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:10px}
+.sg{display:grid;grid-template-columns:20px 1fr;gap:10px;align-items:start}
+.sg-n{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;background:var(--hover);color:var(--tx2)}
+.sg.done .sg-n{background:var(--accsoft);color:var(--acc)}.sg.warn .sg-n{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}.sg.fail .sg-n{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.sg b{font-size:12.5px;font-weight:600}.sg p{margin:1px 0 0;font-size:12.5px;color:var(--tx2);line-height:1.5}
+.warn-t{color:var(--warn)}
+.files,.tech{border-top:1px solid var(--line);padding:8px 0}
+.files summary,.tech summary{cursor:pointer;font-size:12.5px;font-weight:600;list-style:none;display:flex;gap:6px;align-items:center}
+.files summary::before,.tech summary::before{content:'';width:6px;height:6px;border-right:1.5px solid var(--tx3);border-bottom:1.5px solid var(--tx3);transform:rotate(-45deg);transition:transform var(--fast)}
+.files[open] summary::before,.tech[open] summary::before{transform:rotate(45deg)}
+.files ul,.tech ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.files li,.tech li{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;font-size:12.5px}
+.f-n{display:flex;gap:6px;align-items:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.f-w{grid-column:1/-1;font-size:11.5px;line-height:1.45}
+.err{display:flex;gap:10px;padding:12px;border-radius:12px;background:color-mix(in srgb,var(--bad) 9%,var(--card));color:var(--tx);margin:0 0 12px}
+.err>.ic{color:var(--bad);margin-top:2px}.err b{font-size:13px}.err p{margin:2px 0 0;color:var(--tx2);font-size:12.5px}
+.err details{margin-top:6px;font-size:11.5px;color:var(--tx3)}.err code{word-break:break-all}
+.err-acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+`;
+
+export const POPUP_CSS = `${BASE_CSS}${ROUTE_CSS}${RECEIPT_CSS}
+body{width:392px}
+.pop .stats{grid-template-columns:repeat(3,1fr)}
+.pop{width:392px;min-height:200px;max-height:600px;display:flex;flex-direction:column;background:var(--bg)}
+.hd{display:flex;align-items:center;justify-content:space-between;padding:12px 14px 10px 18px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:7px}.brand b{font-size:14.5px;letter-spacing:-.02em}.brand .zh{font-size:13px;color:var(--tx2)}
+.ver{font-size:10.5px;color:var(--tx3);margin-left:2px}
+.tools{display:flex;gap:2px}.icon-btn.txt{font-size:11.5px;font-weight:700;width:34px}
+.body{flex:1;overflow-y:auto;padding:14px 18px 6px;scrollbar-width:thin}
+.logo{display:inline-grid;place-items:center;background:var(--tilebg);border-radius:7px;box-shadow:0 0 0 1px var(--line);flex:none}.logo img{border-radius:4px;display:block}
+.sep{margin:0 5px;color:var(--tx3)}
+.now{padding:2px 0 14px}
+.now-row{display:flex;gap:11px;align-items:center;margin-top:7px}
+.now-body{min-width:0}.now-t{font-size:14px;font-weight:600;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.now-m{font-size:12px;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.now.empty{display:flex;gap:12px;align-items:flex-start;padding:6px 0 16px}.now.empty .now-t{white-space:normal}.now.empty .now-m{white-space:normal;line-height:1.55;margin-top:3px}
+.now-ic{width:40px;height:40px;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);display:grid;place-items:center;flex:none}
+.row-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.link{display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--tx2);font-weight:500;padding:2px 4px;border-radius:6px}.link:hover{color:var(--tx);background:var(--hover)}
+.tgs{padding-bottom:14px}
+.tg-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.tg{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 4px 10px;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);transition:box-shadow var(--fast) var(--ease),background var(--fast),transform var(--fast) var(--ease)}
+.tg:hover:not(:disabled){background:var(--hover);transform:translateY(-1px)}
+.tg.on{box-shadow:inset 0 0 0 1.5px var(--acc),0 0 0 3px var(--accsoft)}
+.tg-n{font-size:11.5px;font-weight:550;white-space:nowrap}.tg-s{font-size:10px;color:var(--tx3);margin-top:-4px}
+.tg:disabled{opacity:.5}
+.pin{position:absolute;top:4px;right:4px;width:18px;height:18px;border-radius:5px;display:grid;place-items:center;color:var(--tx3);opacity:0;transition:opacity var(--fast)}
+.tg:hover .pin,.pin.on,.tg:focus-visible .pin{opacity:1}.pin.on{color:var(--acc)}
+.cta-wrap{padding:2px 0 10px;position:sticky;top:-14px;background:linear-gradient(var(--bg) 70%,transparent);z-index:2}
+.kbd-hint{text-align:center;font-size:11px;margin-top:6px}
+.sec{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:2px 0 4px}
+.sec-wrap{position:relative;display:grid}
+.sec-b{display:flex;flex-direction:column;align-items:center;gap:5px;padding:9px 2px;border-radius:10px;color:var(--tx2);font-size:11px;font-weight:550;text-align:center;line-height:1.25;transition:background var(--fast),color var(--fast)}
+.sec-b:hover:not(:disabled){background:var(--hover);color:var(--tx)}
+.place-note{font-size:11px;text-align:center;margin:0 0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.menu{position:absolute;right:0;top:calc(100% + 4px);min-width:220px;background:var(--card);border-radius:12px;box-shadow:var(--shadow);padding:5px;z-index:20;animation:rise var(--fast) var(--ease)}
+.menu button{display:block;width:100%;text-align:left;padding:8px 10px;border-radius:8px;font-size:12.5px}.menu button:hover{background:var(--hover)}
+.menu hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
+.sec.two{grid-template-columns:1fr 1fr;gap:8px;padding:2px 0 10px}
+.sec.two .sec-b{flex-direction:row;justify-content:center;gap:8px;height:38px;padding:0 10px;font-size:12.5px;box-shadow:inset 0 0 0 1px var(--line);white-space:nowrap}
+.sec.two .sec-b span{overflow:hidden;text-overflow:ellipsis}
+.menu.more{min-width:248px;top:auto;bottom:calc(100% + 6px);left:auto;right:0}
+.menu.more>button{display:flex;align-items:center;gap:10px;padding:7px 10px}
+.menu.more>button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.menu.more button:disabled{opacity:.45;cursor:default}
+.menu-h{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--tx3);padding:8px 10px 4px}
+.menu-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;padding:0 4px 2px}
+.menu-grid button{text-align:center!important;padding:6px 2px!important;font-size:11px!important;box-shadow:inset 0 0 0 1px var(--line)}
+.rc-lines{list-style:none;margin:10px 0 8px;padding:0;display:grid;gap:6px}
+.rc-lines li{display:flex;gap:8px;align-items:center;font-size:13px}
+.rc-lines li::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--ok);flex:none}
+.rc-lines li.warn::before{background:var(--warn)}.rc-lines li.info::before{background:var(--acc2)}
+.rc-more{margin-top:6px;border-top:1px solid var(--line);padding-top:8px}
+.rc-more>summary{cursor:pointer;font-size:12.5px;color:var(--tx2);list-style:none;padding:4px 0 8px}
+.rc-more>summary::-webkit-details-marker{display:none}
+.rc-more>summary::after{content:' ›';color:var(--tx3)}.rc-more[open]>summary::after{content:' ‹'}
+.recent{border-top:1px solid var(--line);padding:12px 0 6px}
+.recent ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.rc{position:relative;display:flex;align-items:center;border-radius:10px;transition:background var(--fast)}
+.rc:hover{background:var(--hover)}
+.rc-main{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:8px 8px;text-align:left}
+.rc-body{flex:1;min-width:0;display:flex;flex-direction:column}
+.rc-t{font-size:12.5px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rc-m{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rc-acts{position:absolute;right:6px;display:flex;gap:1px;opacity:0;background:var(--hover);border-radius:8px;transition:opacity var(--fast)}
+.rc:hover .rc-acts,.rc:focus-within .rc-acts{opacity:1}
+.icon-btn.sm{width:26px;height:26px}
+.rc-empty{font-size:12px;line-height:1.55;padding:6px 0 4px}
+.ft{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 18px 11px;border-top:1px solid var(--line);font-size:11px;color:var(--tx3)}
+.ft a{color:var(--tx3);display:grid;place-items:center;width:24px;height:24px;border-radius:6px}.ft a:hover{color:var(--tx);background:var(--hover)}
+.prog{padding:6px 0 4px;text-align:center}
+.prog-t{font-size:15px;font-weight:650;letter-spacing:-.01em}.prog-s{font-size:12px;margin:2px 0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.steps{list-style:none;margin:6px auto 10px;padding:0;display:grid;gap:7px;text-align:left;max-width:280px}
+.ps{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--tx3);transition:color var(--mid)}
+.ps-ic{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;box-shadow:inset 0 0 0 1.5px var(--line2);flex:none}
+.ps.active{color:var(--tx)}.ps.active .ps-ic{box-shadow:inset 0 0 0 1.5px var(--acc)}
+.ps.active .ps-ic::after{content:'';width:6px;height:6px;border-radius:50%;background:var(--acc);animation:pulse 1.2s ease-in-out infinite}
+.ps.done{color:var(--tx2)}.ps.done .ps-ic{background:var(--acc);color:var(--onacc);box-shadow:none}
+.ps.fail{color:var(--bad)}.ps.fail .ps-ic{background:var(--bad);color:#fff;box-shadow:none}
+@keyframes pulse{50%{transform:scale(.6);opacity:.5}}
+.prog-acts,.rc-acts{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;padding:6px 0 12px}
+.rc-acts{justify-content:flex-start}
+.notice,.len{text-align:center;padding:14px 6px 10px;display:grid;gap:10px;justify-items:center}
+.notice h2,.len h2{font-size:16px;margin:0;letter-spacing:-.01em}.notice p,.len p{margin:0;font-size:12.5px;line-height:1.6;color:var(--tx2)}
+.notice>.ic{color:var(--acc)}.len>.ic{color:var(--warn)}
+.len-stats{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;font-size:12px;color:var(--tx2)}
+.len-opts{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
+.opt{padding:10px;border-radius:10px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);font-size:12.5px;font-weight:550;transition:background var(--fast)}.opt:hover{background:var(--hover)}
 `;

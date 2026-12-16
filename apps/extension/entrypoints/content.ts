@@ -1,6 +1,12 @@
 import { defineContentScript } from 'wxt/sandbox';
 import { browser } from 'wxt/browser';
-import { type AttachmentRef, buildPreservationReport, injectArchive, pickFileInput, type Conversation, type DomSelectors, type FileInputLike, type SimpleMessageInput, chooseUploadPlan, buildHandoffPrompt, buildTranscript, createZip, buildArchiveEntries, collectFullHistory, captureWarnings, bytesToBase64, refreshAttachmentCounts, hashBytes } from '@ferry/core';
+import { type AttachmentRef, buildPreservationReport, pickFileInput, type Conversation, type DomSelectors, type FileInputLike, type SimpleMessageInput, createZip, buildArchiveEntries, collectFullHistory, captureWarnings, bytesToBase64, refreshAttachmentCounts, hashBytes } from '@ferry/core';
+import { deliver, TransferCancelled, reportCounts, reportOutcome, errorText, toFerryError, conversationTokens, type DeliveryHooks, type UploadOutcome, type VerifyOutcome, type TransferReport } from '@ferry/transfer';
+import { parseToContent, type CaptureReply, type DeliverReply } from '../lib/messages';
+import { readSettings, resolvedLang, writeSettings } from '../lib/settings';
+import { mountMessageButtons } from '../lib/msg-buttons';
+import { platformByUrl } from '../lib/platforms';
+import type { JobSnapshot } from './background';
 import * as chatgpt from '@ferry/adapter-chatgpt';
 import * as claude from '@ferry/adapter-claude';
 import * as grok from '@ferry/adapter-grok';
@@ -11,14 +17,12 @@ import * as yuanbao from '@ferry/adapter-yuanbao';
 import * as gemini from '@ferry/adapter-gemini';
 import { S, langFrom, type Lang } from '../lib/strings';
 import { MATCH_PATTERNS, API_CAPABLE, platformById, cleanTitle } from '../lib/platforms';
-import { saveCapture } from '../lib/history';
-import { conversationTokens, fmtSize } from '../lib/estimate';
+import { fmtSize } from '../lib/estimate';
 import { overlayHtml, OVERLAY_CSS, type OverlayModel } from '../lib/overlay';
-import { continueOutcome, carrySummary } from '../lib/strings';
+import { deliveryLine } from '../lib/strings';
 
 async function getLang(): Promise<Lang> {
-  const { ferryLang } = await browser.storage.local.get('ferryLang');
-  return langFrom(browser.i18n?.getUILanguage?.(), ferryLang);
+  return resolvedLang(await readSettings(browser.storage.local as never), browser.i18n?.getUILanguage?.());
 }
 
 interface Adapter {
@@ -37,13 +41,17 @@ const adapters = [chatgpt, claude, grok, deepseek, kimi, doubao, yuanbao, gemini
 export default defineContentScript({
   matches: MATCH_PATTERNS,
   main() {
-    browser.runtime.onMessage.addListener((msg: any) => {
-      if (msg?.type === 'ferry:take-away') return takeAway(msg.announce);
-      if (msg?.type === 'ferry:continue') return continueHere(msg.overlay);
-      if (msg?.type === 'ferry:overlay-fail') return showContinueFail(msg.overlay, msg.error);
-      if (msg?.type === 'ferry:export') return exportArchive(Boolean(msg.includeRaw));
+    browser.runtime.onMessage.addListener((raw: unknown) => {
+      const msg = parseToContent(raw);
+      if (!msg) return undefined;
+      if (msg.type === 'ferry:take-away') return takeAway(msg.announce);
+      if (msg.type === 'ferry:deliver') return deliverJob(msg.jobId, msg.overlay);
+      if (msg.type === 'ferry:overlay-fail') return showDeliverFail(msg.overlay, msg.code);
+      if (msg.type === 'ferry:ping') return Promise.resolve({ ok: true });
+      if (msg.type === 'ferry:abort') { controllers.get(msg.jobId)?.abort(); return Promise.resolve({ ok: true }); }
       return undefined;
     });
+    void startMessageButtons();
   },
 });
 
@@ -229,7 +237,6 @@ async function domScrape(selectors: DomSelectors): Promise<SimpleMessageInput[]>
 }
 
 interface Announce { to: string }
-interface OverlayInfo { from: string; to: string; title?: string | null; count?: number }
 
 /** Mount (or update) Ferry's progress card in a shadow root, so page styles never leak in or out. */
 let overlayHost: HTMLElement | null = null;
@@ -259,7 +266,7 @@ function hideOverlay() {
 const pIcon = (id: string) => ({ name: platformById(id)?.name.zh ?? id, icon: browser.runtime.getURL(`/${platformById(id)?.icon ?? 'icon/48.png'}` as never) });
 const pName = (id: string, lang: Lang) => platformById(id)?.name[lang] ?? id;
 
-async function takeAway(announce?: Announce) {
+async function takeAway(announce?: Announce): Promise<CaptureReply> {
   const lang = await getLang();
   const here = adapters.find((a) => a.matches(location.href))?.id ?? '';
   const route = announce ? { from: pIcon(here), to: pIcon(announce.to) } : {};
@@ -271,14 +278,14 @@ async function takeAway(announce?: Announce) {
   const r = await takeAwayInner();
   if (announce) {
     if (r.ok) {
-      const ok = r as any;
-      showOverlay({ tone: 'ok', title: S.ovTaken[lang](pName(announce.to, lang)), sub: ok.manifest?.title ?? undefined, ...route, steps: [
-        { label: S.stepRead[lang], state: 'done', right: `${ok.manifest.messageCount}` },
-        { label: S.stepPack[lang], state: 'done', right: fmtSize(ok.archiveBytes) },
+      showOverlay({ tone: 'ok', title: S.ovTaken[lang](pName(announce.to, lang)), sub: r.title ?? undefined, ...route, steps: [
+        { label: S.stepRead[lang], state: 'done', right: `${r.messageCount}` },
+        { label: S.stepPack[lang], state: 'done', right: fmtSize(r.archiveBytes ?? 0) },
         { label: S.stepPlace[lang](pName(announce.to, lang)), state: 'active' },
       ] }, lang, 5000);
     } else {
-      showOverlay({ tone: 'err', title: S.ovTakeFailed[lang], ...route, steps: [{ label: S.stepRead[lang], state: 'fail' }], foot: (r as any).error }, lang, 15000);
+      const t = errorText(r.error ?? { code: 'CAPTURE_FAILED' }, lang);
+      showOverlay({ tone: 'err', title: S.ovTakeFailed[lang], ...route, steps: [{ label: S.stepRead[lang], state: 'fail' }], foot: `${t.title}. ${t.fix}` }, lang, 15000);
     }
   }
   return r;
@@ -417,10 +424,10 @@ async function attachFiles(conv: Conversation, adapter: Adapter) {
   refreshAttachmentCounts(conv);
 }
 
-async function takeAwayInner() {
+async function takeAwayInner(): Promise<CaptureReply> {
   const url = location.href;
   const adapter = adapters.find((a) => a.matches(url));
-  if (!adapter) return { ok: false, error: 'unsupported site' };
+  if (!adapter) return { ok: false, error: { code: 'UNSUPPORTED_PLATFORM' } };
   try {
     lastCaptureWarnings = [];
     chipButtons.clear();
@@ -430,26 +437,47 @@ async function takeAwayInner() {
     await attachFiles(conv, adapter);
     if (conv.messages.length === 0) {
       // Never store or hand over an empty archive: a 0-message capture means the read failed.
-      return { ok: false, error: S.zeroCaptured[await getLang()] };
+      return { ok: false, error: { code: 'EMPTY_CONVERSATION' } };
     }
-    const approxTokens = conversationTokens(conv);
-    // Current conversation plus a short history, so a new capture no longer discards the last one.
-    await saveCapture(browser.storage.local as never, conv, undefined, approxTokens);
-    await browser.storage.local.set({ ferryCaptureNote: { id: conv.manifest.conversationId, partial: lastCaptureWarnings.length > 0 } });
+    // The background moves this into IndexedDB (the extension's own storage, not this page's) and deletes the stage.
+    const stageKey = `ferryStage:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    try {
+      await browser.storage.local.set({ [stageKey]: conv });
+    } catch (e) {
+      return { ok: false, error: toFerryError(e, 'STORAGE_FULL') };
+    }
     // chatgpt/claude use the platform's internal API; grok/deepseek/kimi try it first with DOM fallback;
     // doubao/yuanbao are DOM-scrape only and cannot see branches or tool calls; gemini reads its
     // history RPC first (falls back to the page) and does not capture tool calls / thoughts.
     const apiCapable = API_CAPABLE.includes(adapter.id);
-    // Gemini read through its history RPC sees the one branch Gemini keeps (Redo replaces the answer).
     const geminiApi = adapter.id === 'gemini' && gemini.lastExtractMethod === 'api';
     const report = buildPreservationReport(conv, { branchCapable: apiCapable || geminiApi, toolCallsCapable: apiCapable });
-    return { ok: true, manifest: conv.manifest, branchCount: conv.branches.length, platform: adapter.id, approxTokens, rawIncluded: conv.raw !== undefined, archiveBytes: createZip(buildArchiveEntries(conv)).length, warnings: lastCaptureWarnings.length ? lastCaptureWarnings : undefined, report: { fields: report.fields, totals: report.totals, messages: report.messages } };
+    const all = conv.messages.flatMap((m) => m.attachments);
+    return {
+      ok: true,
+      stageKey,
+      platform: adapter.id,
+      title: conv.manifest.title,
+      messageCount: conv.messages.length,
+      attachmentCount: all.length,
+      attachmentsRead: all.filter((a) => a.archivePath).length,
+      branchCount: conv.branches.length,
+      approxTokens: conversationTokens(conv),
+      archiveBytes: createZip(buildArchiveEntries({ ...conv, raw: undefined })).length,
+      partial: lastCaptureWarnings.length > 0,
+      warnings: lastCaptureWarnings.length ? lastCaptureWarnings : undefined,
+      receipt: { fields: report.fields, totals: report.totals, messages: report.messages },
+    };
   } catch (e) {
-    return { ok: false, error: String(e) };
+    return { ok: false, error: toFerryError(e, 'CAPTURE_FAILED') };
   }
 }
 
-function continueSteps(info: OverlayInfo, lang: Lang, place: 'active' | 'done' | 'fail') {
+// ---------- delivering a job on the target page ----------
+
+type OverlayInfo = { from: string; to: string; title: string | null; count: number };
+
+function deliverSteps(info: OverlayInfo, lang: Lang, place: 'active' | 'done' | 'fail') {
   return [
     { label: S.stepRead[lang], state: 'done' as const, right: info.count ? `${info.count}` : undefined },
     { label: S.stepPack[lang], state: 'done' as const },
@@ -458,66 +486,89 @@ function continueSteps(info: OverlayInfo, lang: Lang, place: 'active' | 'done' |
   ];
 }
 
-async function showContinueFail(info: OverlayInfo | undefined, error: string | undefined) {
+async function showDeliverFail(info: OverlayInfo | undefined, code: string) {
   if (!info) return { ok: true };
   const lang = await getLang();
-  showOverlay({ tone: 'err', title: S.ovFailed[lang](pName(info.to, lang)), sub: info.title ?? undefined, from: pIcon(info.from), to: pIcon(info.to),
-    steps: continueSteps(info, lang, 'fail'), foot: error ?? S.targetNoResponse[lang] }, lang);
+  if (code === 'TRANSFER_CANCELLED_PARTIAL') {
+    const foot = lang === 'zh' ? '已取消，没有继续上传或填入。取消前已放进这个页面的附件或文字还在，Ferry 无法替你撤回，不需要的话请手动移除。' : 'Cancelled: nothing more was uploaded or typed. Files or text already placed on this page before you cancelled are still here; Ferry cannot take them back, so remove them if you do not want them.';
+    showOverlay({ tone: 'err', title: lang === 'zh' ? '迁移已取消' : 'Transfer cancelled', sub: info.title ?? undefined, from: pIcon(info.from), to: pIcon(info.to), steps: deliverSteps(info, lang, 'fail'), foot }, lang);
+    return { ok: true };
+  }
+  const t = errorText({ code: code as never }, lang);
+  showOverlay({ tone: 'err', title: code === 'TRANSFER_CANCELLED' ? (lang === 'zh' ? '迁移已取消' : 'Transfer cancelled') : S.ovFailed[lang](pName(info.to, lang)), sub: info.title ?? undefined, from: pIcon(info.from), to: pIcon(info.to),
+    steps: deliverSteps(info, lang, 'fail'), foot: `${t.title}. ${t.fix}` }, lang);
   return { ok: true };
 }
 
-/** What travelled with this continue, for the progress card. */
-async function carryLine(r: any, lang: Lang): Promise<string> {
-  const { ferryConversation, ferryCaptureNote } = await browser.storage.local.get(['ferryConversation', 'ferryCaptureNote']);
-  const conv = ferryConversation as Conversation | undefined;
-  if (!conv) return '';
-  const note = ferryCaptureNote as { id?: string; partial?: boolean } | undefined;
-  const partial = note?.id === conv.manifest.conversationId && Boolean(note?.partial);
-  const total = conv.messages.flatMap((m) => m.attachments).length;
-  return carrySummary(conv.manifest.messageCount, total, Array.isArray(r?.undeliverableAttachments) ? r.undeliverableAttachments : [], partial, lang);
+const COMPOSER = 'div[contenteditable="true"], textarea:not([readonly]):not([disabled])';
+function findComposer(): HTMLElement | null {
+  const all = Array.from(document.querySelectorAll<HTMLElement>(COMPOSER)).filter((el) => el.offsetParent !== null || el === document.activeElement);
+  // The chat box is usually the largest visible editable near the bottom of the page.
+  return all.sort((a, b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom)[0] ?? null;
 }
 
-/** Continue, with the progress card when "Open and continue" asked for it. */
-async function continueHere(info?: OverlayInfo) {
+const SIGN_IN = /^(log ?in|sign ?in|登录|登入|注册|登录\/注册|sign up)$/i;
+function looksSignedOut(): boolean {
+  return Array.from(document.querySelectorAll<HTMLElement>('button, a')).some((b) => b.offsetParent !== null && SIGN_IN.test((b.innerText ?? '').trim()));
+}
+
+/** Jobs this page is already working on, so a retry message racing the first never uploads twice. */
+const delivering = new Set<string>();
+/** One abort controller per job this page works on; ferry:abort (Cancel in the popup) fires it. */
+const controllers = new Map<string, AbortController>();
+
+async function deliverJob(jobId: string, info?: OverlayInfo): Promise<DeliverReply> {
+  if (delivering.has(jobId)) return { status: 'busy' };
+  const here = adapters.find((a) => a.matches(location.href))?.id ?? '';
+  if (document.readyState !== 'complete') return { status: 'not-ready', reason: 'loading' };
+  if (!findComposer()) return { status: 'not-ready', reason: looksSignedOut() ? 'signed-out' : 'composer' };
+  delivering.add(jobId);
   const lang = await getLang();
   const base = info ? { sub: info.title ?? undefined, from: pIcon(info.from), to: pIcon(info.to) } : null;
-  if (info && base) showOverlay({ tone: 'busy', title: S.ovFerrying[lang](pName(info.to, lang)), ...base, steps: continueSteps(info, lang, 'active'), foot: S.ovNeverSends[lang] }, lang);
-  const r: any = await continueInner();
-  if (info && base) {
-    const placed = r.ok || r.archiveUploaded || r.promptPlaced;
-    if (placed && !r.uploadFailed && r.ok) {
-      showOverlay({ tone: 'ok', title: S.ovDone[lang](pName(info.to, lang)), ...base, steps: continueSteps(info, lang, 'done'), foot: `${continueOutcome(r, lang)} ${await carryLine(r, lang)}`.trim() }, lang, 15000);
-    } else if (r.fatal || r.uploadFailed || placed) {
-      showOverlay({ tone: r.uploadFailed && r.promptPlaced ? 'ok' : 'err', title: r.uploadFailed && r.promptPlaced ? S.ovDone[lang](pName(info.to, lang)) : S.ovFailed[lang](pName(info.to, lang)), ...base,
-        steps: continueSteps(info, lang, r.promptPlaced ? 'done' : 'fail'), foot: r.promptPlaced ? `${continueOutcome(r, lang)} ${await carryLine(r, lang)}`.trim() : continueOutcome(r, lang) }, lang);
-    }
-    // Nothing placed and not fatal: the page is still loading; the background retries and keeps the card busy.
-  }
-  return r;
-}
-
-/**
- * Download the archive as a file, with or without the raw layer. A blob
- * anchor keeps this inside the page: no downloads permission, nothing
- * sent anywhere.
- */
-async function exportArchive(includeRaw: boolean) {
-  const { ferryConversation } = await browser.storage.local.get('ferryConversation');
-  if (!ferryConversation) return { ok: false, error: S.noStoredContent[await getLang()] };
   try {
-    const conv = ferryConversation as Conversation;
-    const effective = includeRaw ? conv : { ...conv, raw: undefined };
-    const zip = createZip(buildArchiveEntries(effective));
-    const filename = `${conv.manifest.conversationId}.aictx${includeRaw ? '' : '.no-raw'}.zip`;
-    const url = URL.createObjectURL(new Blob([zip.buffer as ArrayBuffer], { type: 'application/zip' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    return { ok: true, filename, bytes: zip.length, rawIncluded: includeRaw && conv.raw !== undefined };
+    const claim = (await browser.runtime.sendMessage({ type: 'ferry:claim', jobId, platform: here })) as { ok: true; snapshot: JobSnapshot } | { ok: false; code: string };
+    if (!claim?.ok) {
+      const code = (claim as { code?: string })?.code ?? 'UNKNOWN';
+      if (info && code !== 'ALREADY_DELIVERED') await showDeliverFail(info, code);
+      return { status: 'refused', code };
+    }
+    const settings = await readSettings(browser.storage.local as never);
+    const firstTime = !settings.uploadNoticeSeen;
+    if (info && base) showOverlay({ tone: 'busy', title: S.ovFerrying[lang](pName(info.to, lang)), ...base, steps: deliverSteps(info, lang, 'active'), foot: firstTime ? S.uploadNotice[lang] : S.ovNeverSends[lang] }, lang);
+    const snap = claim.snapshot;
+    const ctl = new AbortController();
+    controllers.set(jobId, ctl);
+    const alive = async () => {
+      try { return ((await browser.runtime.sendMessage({ type: 'ferry:alive', jobId })) as { alive?: boolean })?.alive !== false; } catch { return true; }
+    };
+    const report: TransferReport = await deliver(snap.conv, pageHooks(snap.preface), { lang, includeRaw: snap.includeRaw, partial: snap.partial, sourceTotals: snap.sourceTotals, signal: ctl.signal, alive });
+    if (ctl.signal.aborted) throw new TransferCancelled({ filesSubmitted: [], textPlaced: report.target.promptPlaced });
+    report.target.platform = here;
+    if (firstTime && report.target.fileState !== 'none') await writeSettings(browser.storage.local as never, { uploadNoticeSeen: true });
+    await browser.runtime.sendMessage({ type: 'ferry:report', jobId, report });
+    if (info && base) {
+      const outcome = reportOutcome(report);
+      const tone = outcome === 'failed' ? 'err' : outcome === 'done' || outcome === 'pending' ? 'ok' : 'err';
+      const title = outcome === 'failed' ? S.ovFailed[lang](pName(info.to, lang)) : outcome === 'partial' ? S.ovPartial[lang](pName(info.to, lang)) : S.ovDone[lang](pName(info.to, lang));
+      showOverlay({ tone, title, ...base, steps: deliverSteps(info, lang, outcome === 'failed' ? 'fail' : 'done'), foot: deliveryLine(reportCounts(report), report, lang) }, lang, outcome === 'done' ? 15000 : 0);
+    }
+    return { status: 'done', report };
   } catch (e) {
-    return { ok: false, error: String(e) };
+    if (e instanceof TransferCancelled) {
+      // Say plainly what already happened: files the page took stay there; Ferry cannot take them back.
+      const p = e.progress;
+      const detail = p.filesSubmitted.length ? `files already attached here: ${p.filesSubmitted.length}` : p.textPlaced ? 'text already placed' : 'nothing placed';
+      try { await browser.runtime.sendMessage({ type: 'ferry:report', jobId, error: { code: 'TRANSFER_CANCELLED', detail } }); } catch { /* already cancelled */ }
+      if (info) await showDeliverFail(info, p.filesSubmitted.length || p.textPlaced ? 'TRANSFER_CANCELLED_PARTIAL' : 'TRANSFER_CANCELLED');
+      return { status: 'error', error: { code: 'TRANSFER_CANCELLED', detail } };
+    }
+    const error = toFerryError(e);
+    try { await browser.runtime.sendMessage({ type: 'ferry:report', jobId, error }); } catch { /* background gone; the job times out */ }
+    if (info) await showDeliverFail(info, error.code);
+    return { status: 'error', error };
+  } finally {
+    delivering.delete(jobId);
+    controllers.delete(jobId);
   }
 }
 
@@ -527,156 +578,155 @@ function acceptsFile(accept: string, name: string, type: string): boolean {
   if (!list.length) return true;
   const ext = name.includes('.') ? `.${name.split('.').pop()!.toLowerCase()}` : '';
   const t = type.toLowerCase();
-  return list.some((a) => a === ext || a === t || (a.endsWith('/*') && t.startsWith(a.slice(0, -1))));
+  return list.some((a) => a === ext || a === t || a === '*/*' || (a.endsWith('/*') && t.startsWith(a.slice(0, -1))));
 }
 
-async function continueInner() {
-  const url = location.href;
-  const adapter = adapters.find((a) => a.matches(url));
-  if (!adapter) return { ok: false, error: 'unsupported site' };
-  const { ferryConversation } = await browser.storage.local.get('ferryConversation');
-  if (!ferryConversation) return { ok: false, fatal: true, error: S.noStoredContent[await getLang()] };
-  const conv = ferryConversation as Conversation;
-  if (!conv.messages || conv.messages.length === 0) {
-    return { ok: false, fatal: true, error: S.storedEmpty[await getLang()] };
-  }
+const UPLOAD_FAILED = /upload failed|failed to upload|couldn'?t upload|unable to upload|上传失败|无法上传|上传出错/i;
+const UPLOAD_FORMAT = /unsupported file|file type (is )?not supported|not a supported|不支持(该|此)?(文件)?(格式|类型)|格式不支持|无法识别的文件/i;
+const UPLOAD_SIZE = /too large|exceeds? (the )?(maximum|limit|size)|file size limit|文件过大|超过(大小|.*限制)|超出大小/i;
+const UPLOAD_LOGIN = /log ?in to upload|sign ?in to upload|登录后(才能|即可)?上传|请先登录/i;
+const BUSY_SEL = '[role="progressbar"], [aria-busy="true"], progress, .spinner, [class*="spinner" i], [class*="loading" i], [class*="uploading" i]';
+
+/** The hooks @ferry/transfer's deliver() uses on this page. */
+function pageHooks(preface?: string): DeliveryHooks {
   const listInputs = () =>
-    Array.from(document.querySelectorAll<HTMLInputElement>('input[type="file"]')).map(
-      (i): FileInputLike & { el: HTMLInputElement } => ({
-        el: i,
-        disabled: i.disabled,
-        visible: i.offsetParent !== null,
-        accept: i.accept,
-      })
-    );
-  try {
-    // Some targets reject .zip uploads: fall back to a single Markdown or
-    // plain-text transcript, or paste the transcript when nothing uploads.
-    const plan = chooseUploadPlan(listInputs());
-    const lang = await getLang();
-    if (plan.format === 'paste') {
-      const text = `${buildHandoffPrompt(conv, 'inline', undefined, lang)}\n\n${buildTranscript(conv)}`;
-      let placed = false;
+    Array.from(document.querySelectorAll<HTMLInputElement>('input[type="file"]')).map((i): FileInputLike & { el: HTMLInputElement } => ({ el: i, disabled: i.disabled, visible: i.offsetParent !== null, accept: i.accept }));
+  return {
+    inputs: () => listInputs(),
+    async upload(file, extras) {
+      const ext = file.name.slice(file.name.lastIndexOf('.'));
+      const input = pickFileInput(listInputs(), ext)?.el;
+      if (!input) return { outcome: 'no-input' as UploadOutcome, extras: [] };
+      if (input.accept && !acceptsFile(input.accept, file.name, file.type)) return { outcome: 'format-rejected' as UploadOutcome, extras: [] };
+      const dt = new DataTransfer();
+      dt.items.add(new File([file.bytes.buffer as ArrayBuffer], file.name, { type: file.type }));
+      const sent: string[] = [];
+      if (input.multiple) {
+        for (const x of extras) {
+          if (!acceptsFile(input.accept, x.name, x.type)) continue;
+          dt.items.add(new File([x.bytes.buffer as ArrayBuffer], x.name, { type: x.type }));
+          sent.push(x.key);
+        }
+      }
       try {
-        placed = await pasteIntoComposer(text, location.hostname);
-      } catch { /* reported below */ }
-      return {
-        ok: placed,
-        formatUsed: 'paste',
-        archiveUploaded: false,
-        promptPlaced: placed,
-        deliveredMessages: conv.manifest.messageCount,
-        undeliverableAttachments: conv.messages.flatMap((m) => m.attachments).filter((a) => !a.archivePath).map((a) => a.filename),
-      };
-    }
-    return await injectArchive(
-      conv,
-      {
-        uploadArchive: async (filename, bytes, extras) => {
-          try {
-            const ext = filename.slice(filename.lastIndexOf('.'));
-            const mime = ext === '.zip' ? 'application/zip' : ext === '.txt' ? 'text/plain' : 'text/markdown';
-            const file = new File([bytes.buffer as ArrayBuffer], filename, { type: mime });
-            // Chat sites usually keep the real upload input hidden, so hidden
-            // inputs are eligible; visibility is only a tiebreak. Inputs whose
-            // accept excludes this file type (avatar/photo pickers) rank down.
-            const input = pickFileInput(listInputs(), ext)?.el;
-            if (!input) return false;
-            const dt = new DataTransfer();
-            dt.items.add(file);
-            // A transcript can bring the captured files with it, when the input takes several and their types.
-            const sent: string[] = [];
-            if (extras?.length && input.multiple) {
-              for (const x of extras.slice(0, 20)) {
-                if (!acceptsFile(input.accept, x.name, x.type)) continue;
-                dt.items.add(new File([x.bytes.buffer as ArrayBuffer], x.name, { type: x.type }));
-                sent.push(x.name);
-              }
-            }
-            input.files = dt.files;
-            input.dispatchEvent(new Event('change', { bubbles: true }));
-            return extras ? { ok: true, extras: sent } : true;
-          } catch { return false; }
-        },
-        verifyUpload: (filename) => waitForUploadOutcome(filename),
-        pastePrompt: async (text) => {
-          try {
-            return await pasteIntoComposer(text, location.hostname);
-          } catch { return false; }
-        },
-      },
-      plan.format,
-      lang
-    );
-  } catch (e) {
-    return { ok: false, error: String(e) };
-  }
+        input.files = dt.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      } catch {
+        return { outcome: 'rejected' as UploadOutcome, extras: [] };
+      }
+      return { outcome: 'submitted' as UploadOutcome, extras: sent };
+    },
+    verify: (filename) => watchUpload(filename),
+    place: (text) => placeText(preface ? `${preface}\n\n${text}` : text),
+  };
 }
-
-const UPLOAD_FAILED = /upload failed|failed to upload|couldn'?t upload|unable to upload|上传失败|无法上传|上传出错|登录后(才能|即可)?上传|请先登录/i;
 
 /**
- * Sites accept the file input change, then upload in the background and mark
- * the attachment chip as failed when they refuse it (Kimi guests see
- * "Upload failed"). Watch the chip for a few seconds; no failure sign = accepted.
+ * Watch the page after a file was handed over. A failure message near the
+ * file's chip is a rejection (by kind: type, size, sign-in, other); the chip
+ * showing with no progress indicator for a moment counts as accepted by the
+ * page. Still spinning when time is up is "pending"; no chip found at all is
+ * "unknown". None of these means the target model has read the file.
  */
-async function waitForUploadOutcome(filename: string, timeoutMs = 8000): Promise<boolean> {
-  const stem = filename.slice(0, Math.min(12, filename.length));
-  const failedNow = (): boolean => {
-    const chips = Array.from(document.querySelectorAll<HTMLElement>('body *')).filter(
-      (el) => el.children.length === 0 && (el.textContent ?? '').includes(stem)
-    );
-    for (const chip of chips) {
-      let cur: HTMLElement | null = chip;
-      for (let i = 0; i < 4 && cur; i++, cur = cur.parentElement) {
-        if (UPLOAD_FAILED.test(cur.innerText ?? '')) return true;
-      }
-    }
-    return false;
+async function watchUpload(filename: string, timeoutMs = 12_000): Promise<VerifyOutcome> {
+  const stem = filename.slice(0, Math.min(14, filename.length));
+  const chipFor = (): HTMLElement | null => {
+    const leaves = Array.from(document.querySelectorAll<HTMLElement>('body *')).filter((el) => el.children.length === 0 && (el.textContent ?? '').includes(stem) && !el.closest('ferry-overlay'));
+    return leaves[0] ?? null;
+  };
+  const classify = (txt: string): VerifyOutcome | null => {
+    if (UPLOAD_LOGIN.test(txt)) return 'not-logged-in';
+    if (UPLOAD_FORMAT.test(txt)) return 'format-rejected';
+    if (UPLOAD_SIZE.test(txt)) return 'too-large';
+    if (UPLOAD_FAILED.test(txt)) return 'rejected';
+    return null;
   };
   const start = Date.now();
+  let calmSince = 0;
+  let seen = false;
   while (Date.now() - start < timeoutMs) {
-    if (failedNow()) return false;
-    await new Promise((r) => setTimeout(r, 500));
+    const chip = chipFor();
+    // Toasts and banners anywhere on the page.
+    const toasts = Array.from(document.querySelectorAll<HTMLElement>('[role="alert"], [role="status"], [class*="toast" i], [class*="error" i]')).map((t) => t.innerText ?? '').join('\n');
+    const fromToast = classify(toasts);
+    if (fromToast && (toasts.includes(stem) || fromToast !== 'rejected' || seen)) return fromToast;
+    if (chip) {
+      seen = true;
+      let box: HTMLElement | null = chip;
+      let busy = false;
+      for (let i = 0; i < 5 && box; i++, box = box.parentElement) {
+        const c = classify(box.innerText ?? '');
+        if (c) return c;
+        if (box.querySelector(BUSY_SEL)) busy = true;
+      }
+      if (!busy) {
+        calmSince ||= Date.now();
+        if (Date.now() - calmSince > 1500) return 'accepted';
+      } else calmSince = 0;
+    }
+    await new Promise((r) => setTimeout(r, 400));
   }
-  return !failedNow();
+  return seen ? 'pending' : 'unknown';
 }
 
 /**
- * Platform-aware composer insertion. The DeepSeek native-setter + React
- * synthetic-event trick and the Gemini Quill innerHTML + triple-fired event
- * chain are informed by Vineetpandey0/Context-Sync (MIT license,
+ * Put text in the chat box without pressing send, and without wiping a
+ * draft that is already there: the text goes after it. The DeepSeek
+ * native-setter + React event trick and the Gemini Quill event chain are
+ * informed by Vineetpandey0/Context-Sync (MIT license,
  * https://github.com/Vineetpandey0/Context-Sync) - thank you.
- * The prompt is placed for review; Ferry never auto-submits.
  */
-async function pasteIntoComposer(text: string, host: string): Promise<boolean> {
-  const el = document.querySelector<HTMLElement>('div[contenteditable="true"], textarea');
-  if (!el) return false;
+async function placeText(text: string): Promise<{ placed: boolean; draftKept?: boolean }> {
+  const el = findComposer();
+  if (!el) return { placed: false };
   el.focus();
-
   if (el instanceof HTMLTextAreaElement) {
-    // React-controlled textareas (DeepSeek, Doubao): setting .value directly
-    // is invisible to React. Go through the native prototype setter, then
-    // dispatch an input event React's synthetic system picks up.
+    const draft = el.value.trim();
+    const next = draft ? `${el.value.replace(/\s+$/, '')}\n\n${text}` : text;
     const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
-    if (setter) setter.call(el, text); else el.value = text;
+    if (setter) setter.call(el, next); else el.value = next;
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
-    return el.value === text;
+    return { placed: el.value === next, draftKept: Boolean(draft) };
   }
+  const draft = (el.innerText ?? '').trim();
+  // Caret to the end, so a draft stays above what Ferry adds.
+  const sel = window.getSelection();
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(false);
+  sel?.removeAllRanges();
+  sel?.addRange(range);
+  const payload = draft ? `\n\n${text}` : text;
+  let ok = document.execCommand('insertText', false, payload);
+  if (!ok && location.hostname.includes('gemini.google.com')) {
+    el.insertAdjacentHTML('beforeend', payload.split('\n').map((l) => `<p>${l.replace(/&/g, '&amp;').replace(/</g, '&lt;') || '<br>'}</p>`).join(''));
+    ok = true;
+  }
+  if (location.hostname.includes('gemini.google.com')) for (const type of ['input', 'keyup', 'change']) el.dispatchEvent(new Event(type, { bubbles: true }));
+  const after = (el.innerText ?? '').replace(/\s+/g, ' ');
+  const probe = text.slice(0, 40).replace(/\s+/g, ' ');
+  return { placed: ok && after.includes(probe.trim()), draftKept: Boolean(draft) };
+}
 
-  // Contenteditable composers.
-  if (host.includes('gemini.google.com')) {
-    // Gemini's Quill editor: insertText, then triple-fire the event chain so
-    // Angular's model updates (Quill can swallow a single input event).
-    const ok = document.execCommand('insertText', false, text);
-    if (!ok) {
-      el.innerHTML = text.split('\n').map((l) => `<p>${l.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>`).join('');
-    }
-    for (const type of ['input', 'keyup', 'change']) {
-      el.dispatchEvent(new Event(type, { bubbles: true }));
-    }
-    return true;
-  }
-  return document.execCommand('insertText', false, text);
+
+/** Per-message buttons (Settings → "Ferry buttons on the page"); top frame only, supported chat pages only. */
+async function startMessageButtons() {
+  if (window.top !== window) return;
+  const p = platformByUrl(location.href);
+  if (!p) return;
+  const settings = await readSettings(browser.storage.local as never);
+  if (!settings.messageButtons) return;
+  const zh = resolvedLang(settings, browser.i18n?.getUILanguage?.()) === 'zh';
+  mountMessageButtons(p.id, {
+    button: 'Ferry',
+    from: zh ? '从这里开始迁移' : 'Transfer from here',
+    only: zh ? '仅迁移此条消息' : 'Transfer only this message',
+    add: zh ? '添加到选择列表' : 'Add to selection',
+    added: (n) => (zh ? `从选择列表移除（已选 ${n}）` : `Remove from selection (${n} picked)`),
+    go: (n) => (zh ? `迁移已选的 ${n} 条` : `Transfer the ${n} picked`),
+    project: zh ? '添加到项目' : 'Add to a project',
+  }, (action, index, picked) => {
+    void browser.runtime.sendMessage({ type: 'ferry:msg-action', action, index, picked }).catch(() => undefined);
+  });
 }

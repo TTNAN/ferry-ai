@@ -1,8 +1,12 @@
 import { defineConfig } from 'wxt';
 import { MATCH_PATTERNS } from './lib/platforms';
+import pkg from './package.json' with { type: 'json' };
 
 export default defineConfig({
   manifest: ({ browser }) => ({
+    // Store version stays below 0.3.0 so the stable 0.3.0 can update the preview; the label is what people see.
+    version: pkg.version,
+    ...(browser !== "firefox" ? {version_name: "0.3.0 Preview"} : {}),
     name: 'Ferry 渡 · Take this chat to another AI',
     icons: {
       16: 'icon/16.png',
@@ -23,6 +27,8 @@ export default defineConfig({
     // Only where AI sites serve files from another domain, so Ferry can carry them
     // (Gemini: uploads and generated files on contribution.usercontent.google.com,
     // images on lh3.googleusercontent.com, which may redirect to lh3.google.com).
+    // Optional, asked only when the user sets up the local summary (Ollama on this computer).
+    ...(browser === 'firefox' ? { optional_permissions: ['http://localhost/*', 'http://127.0.0.1/*'] as never } : { optional_host_permissions: ['http://localhost/*', 'http://127.0.0.1/*'] }),
     host_permissions: ['https://*.googleusercontent.com/*', 'https://*.usercontent.google.com/*', 'https://lh3.google.com/*'],
     commands: {
       'ferry-go': {

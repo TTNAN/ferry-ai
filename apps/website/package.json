@@ -1,0 +1,12 @@
+{
+  "name": "@ferry/website",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Ferry's website: static, prerendered, bilingual (/ and /zh/). No framework, no tracking.",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/build.ts --bundle --platform=node --format=esm --outfile=.build/build.mjs --log-level=warning && node .build/build.mjs",
+    "preview": "python3 -m http.server 4321 -d dist"
+  }
+}

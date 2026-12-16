@@ -1,0 +1,12 @@
+{
+  "name": "@ferry/storage",
+  "version": "0.2.0",
+  "description": "Ferry's local store: IndexedDB history, deduplicated attachment blobs, projects, memory, presets, retention and migration from older versions.",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": { "build": "tsc -p tsconfig.json", "typecheck": "tsc -p tsconfig.json --noEmit" },
+  "dependencies": { "@ferry/core": "*" },
+  "devDependencies": { "typescript": "^5.6.0", "fake-indexeddb": "^6.0.0" }
+}

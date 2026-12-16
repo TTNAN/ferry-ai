@@ -13,13 +13,35 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
-      - run: npm test
-      - run: npm run typecheck
-      - name: Build the extension
-        run: npm run build:extension
+      - name: Unit tests
+        run: npm test
+      - name: Typecheck packages
+        run: npm run typecheck
+      - name: Build the extension (Chrome, Edge, Firefox)
+        run: npm run zip:all
       - name: Typecheck the extension
         run: npx tsc --noEmit -p apps/extension/.wxt/tsconfig.json
-      - uses: actions/upload-artifact@v4
+      - name: README platform tables match the capability list
+        run: npm run check:docs
+      - name: Build the website
+        run: npm run build:website
+      - uses: actions/setup-python@v5
         with:
-          name: ferry-chrome-mv3
-          path: apps/extension/.output/chrome-mv3
+          python-version: '3.12'
+      - name: Install Playwright
+        run: pip install playwright && python -m playwright install --with-deps chromium
+      - name: End-to-end transfers on simulated pages
+        run: xvfb-run -a python tools/e2e/transfer.py
+        env:
+          FERRY_E2E_DIAG: e2e-diag
+      - name: Website layout checks
+        run: python tools/website/check.py --shots website-shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ferry-build
+          path: |
+            apps/extension/.output/*.zip
+            apps/website/dist
+            website-shots
+            e2e-diag

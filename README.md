@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="docs/images/banner-zh.png" alt="Ferry 渡:把这段对话带去另一个 AI" width="100%">
+  <img src="docs/images/banner-zh.png" alt="Ferry 渡：把这段对话渡到另一个 AI" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/TTNAN/ferry-ai/releases"><img src="https://img.shields.io/github/v/release/TTNAN/ferry-ai?include_prereleases&label=%E4%B8%8B%E8%BD%BD&color=0fb89c" alt="Release"></a>
-  <img src="https://img.shields.io/badge/Chrome%20%C2%B7%20Edge%20%C2%B7%20Firefox-0f766e" alt="Chrome · Edge · Firefox">
-  <img src="https://img.shields.io/badge/隐私-纯本地-5fe3c0" alt="Local-only">
+  <a href="https://github.com/TTNAN/ferry-ai/releases"><img src="https://img.shields.io/github/v/release/TTNAN/ferry-ai?include_prereleases&label=%E4%B8%8B%E8%BD%BD&color=0f9f91" alt="Release"></a>
+  <img src="https://img.shields.io/badge/Chrome%20%C2%B7%20Edge%20%C2%B7%20Firefox-0b7f74" alt="Chrome · Edge · Firefox">
+  <img src="https://img.shields.io/badge/%E6%9C%AC%E5%9C%B0%E5%A4%84%E7%90%86-%E6%97%A0%20Ferry%20%E6%9C%8D%E5%8A%A1%E5%99%A8-2dd4bf" alt="本地处理 · 无 Ferry 服务器">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-6b7280" alt="GPL-3.0"></a>
 </p>
 
@@ -13,104 +13,98 @@
 
 # Ferry 渡
 
-**和 ChatGPT 聊到一半不满意?一键把这段对话带去 Claude、Gemini、DeepSeek、Kimi 接着聊。**
+**把这段对话，渡到另一个 AI。**
 
-不用复制粘贴,不用重新交代背景。Ferry 把当前对话原样打包(消息、附件、分支),放进你选的另一个 AI,你检查一眼,点发送,接着聊。
+> 当前代码是 **0.3 预览版**（扩展里显示 0.3.0 Preview）。Releases 里的稳定版仍是 v0.1.0。八个平台的真实账号实测还在进行，附件是否送到以回执为准。
 
-<p align="center"><img src="docs/images/flow-zh.png" alt="一键带走 → 逐项核对 → 放进输入框" width="100%"></p>
+把正在进行的对话带到另一个 AI：保留消息、附件和上下文，接着刚才的思路继续。Ferry 是一个开源浏览器扩展，支持 ChatGPT、Claude、Gemini、DeepSeek、Kimi、豆包、元宝、Grok 等平台。
 
-## 为什么用 Ferry
+本地处理 · 无 Ferry 服务器 · 不自动发送 · 官网 [ferry.lovie.me](https://ferry.lovie.me/)
 
-- **真正的一键**:打开弹窗自动识别当前对话,点一下目标 AI,带走并在新标签页接着聊。快捷键 `Alt+Shift+F`、右键菜单"把这段对话渡到…"也行。
-- **8 个 AI 任意互带**:ChatGPT、Claude、Gemini、DeepSeek、Kimi、豆包、元宝、Grok,不挑来源也不挑去处。
-- **看得见丢了什么**:每次带走都有可视化的逐项回执,保留、转换、来源本来没有的、丢失的,一项项列清楚,不是"应该没问题"。
-- **过程看得见**:弹窗关掉后,目标页右下角有进度卡片,读取、打包、放入输入框,一步一步显示。
-- **长对话提前提醒**:估算对话长度,太长时提醒你挑上下文更大的 AI 或分段发送。
-- **纯本地**:没有服务器、没有账号、没有统计。最近 10 次带走的对话只存在你的浏览器里,可以单条删除或一键清空。
-- **你说了算**:Ferry 只把内容放进输入框,绝不替你点发送。深色、浅色、跟随系统随你选。
+<p align="center"><img src="docs/images/preview.webp" alt="Ferry 弹窗：选择目标、迁移进度、回执" width="100%"></p>
 
-<p align="center"><img src="docs/images/popup-zh.png" alt="Ferry 弹窗:深色主界面和浅色逐项回执" width="100%"></p>
+## 它能做什么
 
-## 支持的平台
+- **一键迁移**：在 AI 对话页点帆船图标，选目标，点“在 X 中继续”。Ferry 读取完整对话，打开目标网站的新对话，放入存档附件和一段引导语，由你检查后发送。也可以用快捷键 `Alt+Shift+F` 或右键菜单。
+- **每次迁移独立**：每一次迁移都有自己的任务和冻结的对话快照，同时迁移多段对话也不会串。可以取消、重试；关闭目标标签页会自动取消。
+- **看得见送到了什么**：回执分三段——来源读取、本地存档、目标交付——每个附件单独标明“目标页已显示 / 待确认 / 被拒收 / 未交付 / 已排除”和原因。纯文本粘贴时，附件一律标记为未交付。
+- **目标不收文件也能送到**：依次尝试完整存档 zip → Markdown → TXT → 文本；网站拒收（如未登录）时直接改文本，不反复上传；输入框原有草稿会保留。
+- **长对话先问一句**：较长的对话会先停下，可选完整迁移、最近 N 轮、分段、精简模式或下载存档；短对话不打断。token 数为估算值。
+- **选择性迁移与隐私检查**：按轮数、范围或逐条挑选消息，只要你的或只要 AI 的，包含或排除附件和分支。可以先在本地扫描 API Key、令牌、私钥、数据库连接、邮箱、手机号等，脱敏只作用于这次迁移的副本。
+- **历史、项目、记忆、预设**：IndexedDB 本地存储（相同附件只存一份），全文搜索和筛选；项目空间把不同平台的对话归在一起并生成项目上下文；记忆组合作为新 AI 的开场上下文；常用迁移方式存成预设。
+- **导出与阅读器**：完整 / 精简 zip、Markdown、JSON、TXT、HTML（可打印为 PDF）；存档阅读器安全打开 .aictx 文件。
+- **从某一条开始带走**：消息旁的帆船按钮可以从那一条开始迁移，或只带走一条（可在设置里关闭，位置取决于平台页面结构）。
+- **本地摘要（可选）**：连接你电脑上的 Ollama，为存档生成交接摘要；默认关闭，Ferry 只连本机地址。
+- **导入与编程交接**：导入 ChatGPT、Claude 官方数据导出和 Open WebUI 导出；为 Claude Code、Codex、Cursor 生成 HANDOFF.md。
 
-ChatGPT · Claude · Gemini · DeepSeek · Kimi · 豆包 · 元宝 · Grok(任意两两互带)
+## 安装
 
-## 安装(1 分钟)
+Ferry 还没有上架商店。到 [Releases](https://github.com/TTNAN/ferry-ai/releases) 下载对应浏览器的 zip：
 
-**Chrome / Edge**
+- **Chrome / Edge**：解压 → 打开 `chrome://extensions`（或 `edge://extensions`）→ 打开“开发者模式” → “加载已解压的扩展程序”，选择解压出的文件夹。
+- **Firefox**：打开 `about:debugging#/runtime/this-firefox` → “临时载入附加组件”，选择 zip 里的 `manifest.json`（重启后需重新载入）。
 
-1. 到 [Releases](https://github.com/TTNAN/ferry-ai/releases) 下载最新的 `ferryextension-*-chrome.zip`(Edge 用 `*-edge.zip`),解压。
-2. 打开 `chrome://extensions`(Edge 是 `edge://extensions`),打开"开发者模式"。
-3. 点"加载已解压的扩展程序",选刚解压的文件夹。工具栏出现帆船图标就装好了。
+详细步骤见 [INSTALL_ZH.md](INSTALL_ZH.md)。
 
-**Firefox**:下载 `*-firefox.zip`,打开 `about:debugging#/runtime/this-firefox` →"临时载入附加组件",选 zip 里的 `manifest.json`。
+## 支持平台
 
-详细步骤和实测清单见 [INSTALL_ZH.md](INSTALL_ZH.md)。正式版发布后会上架 Chrome / Edge 商店。
+下表由 `apps/extension/lib/platforms.ts` 生成，扩展、官网和 README 用同一份数据。“未验证”表示只有录制数据或模拟页面的自动化测试，还没有在真实账号上测过。
 
-## 怎么用
+<!-- platforms:start -->
+| 平台 | 读取方式 | 附件 | 分支 | 真实验证（读取 / 放入） | 已知限制 |
+|---|---|---|---|---|---|
+| ChatGPT | 网页接口 | ✓ | ✓ | 未验证 / 未验证 | 附件经 ChatGPT 的文件接口下载，过期的文件读不到。 |
+| Claude | 网页接口 | ✓ | ✓ | 未验证 / 未验证 | 上传的文档以 Claude 提取的文本保存，不一定是原文件。 |
+| Gemini | 接口 + 页面兜底 | ✓ | 一条可见 | 访客模式 / 未验证 | Gemini 只保留一条可见分支；代码沙盒里已删除的文件拿不到；Firefox 读不到没有直链的文件卡片。 |
+| DeepSeek | 接口 + 页面兜底 | ✓ | ✓ | 未验证 / 未验证 | 接口读不到时退回页面抓取，此时看不到分支。 |
+| Kimi | 接口 + 页面兜底 | ✓ | ✓ | 未验证 / 访客模式 | 未登录时 Kimi 拒收文件，Ferry 改为文本。 |
+| 豆包 | 仅页面 | ✓ | — | 未验证 / 未验证 | 只读页面内容：看不到分支和工具调用，也没有时间戳。 |
+| 元宝 | 仅页面 | ✓ | — | 访客模式 / 未验证 | 只读页面内容：看不到分支和工具调用。 |
+| Grok | 接口 + 页面兜底 | ✓ | ✓ | 未验证 / 未验证 | 接口为尽力实现，页面改版可能失效。 |
+<!-- platforms:end -->
 
-1. **一键渡过去**:在任一支持的 AI 聊天页点 Ferry 图标,弹窗会自动认出这段对话。在"渡到"里点目标 AI,再点"带走,在 X 继续"。Ferry 通过页面自己用的网页接口读取对话,全程在你的浏览器、你的登录态下完成。
-2. **看进度、自己发送**:Ferry 新开目标 AI 的对话,放好存档附件和一段引导语,右下角卡片显示每一步。目标站拒收附件时,会自动改为把全文放进输入框。你检查后自己点发送。
-3. **想先核对?** 点"只带走",看逐项回执,例如"28 条消息、2 个附件、1 条分支;保留 57、转换 2、Ferry 丢失 0",再决定渡到哪里。
+## 隐私与数据
 
-更多用法:
+- Ferry 在你打开的 AI 页面里、用你的登录状态读取对话；存档在你的电脑上生成，保存在浏览器的 IndexedDB 里；偏好设置在扩展存储里。
+- 没有 Ferry 服务器、账号、云端数据库、遥测或统计；不会替你点发送；默认不调用任何外部模型。
+- **注意目标网站的行为**：附件放进目标 AI 网站后，网站可能立即上传它，即使你还没点发送。第一次迁移文件前，Ferry 会提示这一点。
+- 完整存档的 `raw/source.json` 保存平台原始响应，可能含界面上没显示的字段；放入目标时默认不带，分享请用精简存档。
+- 历史保存策略可选：不保存、浏览器关闭后、24 小时 / 7 天 / 30 天、最近 10 / 30 / 100 条、手动管理。收藏的记录和进行中的迁移不会被自动清除。
 
-- **快捷键** `Alt+Shift+F`(Mac 是 `⌥⇧F`):直接渡到上次选的 AI,在 `chrome://extensions/shortcuts` 里可以改。
-- **右键菜单**:在聊天页右键 →"Ferry 渡:把这段对话渡到…"→ 选目标。
-- **放进这里**:已经在目标 AI 的页面上了?点"放进这里"。
-- **导出**:复制全文 + 引导语、下载完整存档,或下载不含平台原始响应的精简版(适合分享)。
-- **最近带走**:点一条旧的就切换过去,悬停可删除,"清空"会删掉所有本地存档。
+## 已知限制
 
-带上长期记忆(自定义指令、已存记忆)在计划中,还没做。
+- 网页注入是参考资料，不是真实聊天轮次：目标 AI 把存档当参考读，不是“自己的记忆”。
+- “目标页已显示”只说明页面显示了附件且没报错，不代表 AI 读懂了。
+- 上传结果靠观察页面判断（附件卡片、报错提示），各网站样式不同，可能显示为“待确认”。
+- 平台改版可能让适配器失效；Firefox 读不到没有直链的文件卡片。
+- 本地摘要可能遗漏细节，使用前请核对；消息旁的帆船按钮在真实网站上的位置还没逐一验证。
 
-## 路线图
+## 故障排除
 
-| 阶段 | 平台 | 状态 |
-|---|---|---|
-| 网页聊天 | ChatGPT、Claude、Gemini、DeepSeek、Kimi、豆包、元宝、Grok | 适配器已完成,实测进行中(见下表) |
-| 下一批网页聊天 | Qwen、文小言、灵光;本地客户端导入(Cherry Studio、Chatbox) | 计划中 |
-| 记忆迁移 | 自定义指令、已存记忆 | 计划中 |
-| Agent 类 | Meta Muse、Hark | 走官方导出 + 记忆注入(见"诚实的限制") |
-| Pro 线 | Antigravity、Claude Code、Codex(本地会话文件) | 后续 |
-
-## 适配器现状
-
-每个平台一行。"固件测试"指适配器用录制的数据跑过单元测试;"实测"指真实账号真实网站——只有 Gemini 和 Kimi 做过访客模式实测,其余待登录账号实测。
-
-| 平台 | 带走(捕获) | 继续(注入) | 测试情况 |
-|---|---|---|---|
-| ChatGPT | 内部 API,保留原始 payload | 存档 + 引导语 | 固件测试;实测未做 |
-| Claude | 内部 API,保留原始 payload | 存档 + 引导语 | 固件测试;实测未做 |
-| Grok | 内部 API(尽力)+ DOM 兜底,API 路径保留 raw | 存档 + 引导语 | 固件测试;实测未做 |
-| DeepSeek | 内部 API(尽力)+ DOM 兜底,API 路径保留 raw | 存档 + 引导语 | 固件测试;实测未做 |
-| Kimi | 内部 API(尽力)+ DOM 兜底,API 路径保留 raw | 存档 + 引导语 | 注入已在访客模式实测(上传被拒时自动改为内联全文);带走需登录,未实测 |
-| 豆包 | 仅 DOM 抓取,无分支;页面图片/文件打包进存档 | 存档 + 引导语 | 固件测试;实测未做 |
-| 元宝 | 仅 DOM 抓取,无分支;页面图片/文件打包进存档 | 存档 + 引导语 | 抓取已在访客模式验证;注入实测未做 |
-| Gemini | 登录后走 Gemini 自己的历史接口(batchexecute hNvQHb),拿全部消息和每个上传/生成文件的下载链接;读不到时退回 DOM 抓取;只有一条可见分支 | 存档 + 引导语 | 带走已在访客模式实测(Gemini → Kimi 全流程跑通);历史接口按公开文档和录制数据实现,登录账号实测待做;注入实测未做 |
-| Meta Muse / Hark | 官方导出路径 | 记忆注入 | v2,未实现 |
-
-## 诚实的限制
-
-- **网页注入是参考资料,不是真历史。** 没有任何网页 AI 允许第三方把对话导入成真实聊天轮次。Ferry 交给目标方的是完整、可校验的对话存档,模型把它当上下文,而不是"自己的记忆"。真正逐轮回放只能通过 API 客户端实现,那是之后的独立模式。
-- **Muse 和 Hark 是另一类东西。** 它们是"持久记忆 Agent",不是按会话组织的聊天。官方导出是账号级的,服务条款禁止自动化抓取,所以 Ferry 在那里的路径是:官方导出、本地解析、你来挑选要带走的内容。没有例外。
-- **附件尽量带上,带不上的会写明。** 页面上的图片、生成的文件(如 Gemini 生成的 zip)会下载进存档的 attachments/ 目录;链接过期、跨域读不到的,回执标为“没带上”,引导语也会把文件名告诉目标 AI。Firefox 版暂时读不到没有直链的文件卡片。
-- **平台说改就改。** 网站更新可能让适配器失效,适配器测试桩就是为了让社区尽快发现和修复。
-
-## 隐私立场
-
-Ferry **纯本地**。没有服务器、没有账号、没有遥测、没有统计,也没有任何会把你的对话悄悄发给第三方的"智能"功能(不做云端压缩,不调外部 API)。Ferry 绝不自动点发送:它只把存档和引导语放进输入框,由你自己检查后发送。除非你点"继续"把对话交给你自己选的目标 AI,否则数据不离开你的机器。注意:.aictx 存档会在 raw/source.json 里逐字留存平台的原始响应,其中可能包含可读层未显示的字段;所以 Ferry 把存档放进目标 AI 时默认不带这一层。"下载完整存档"会保留它,想分享给别人请用"下载精简版"。所有适配器开源可审。
-
-## 仓库结构
-
-- `packages/core` - `.aictx` 交换格式(schema、校验器、保留报告、引导语)
-- `packages/adapter-*` - 每个平台一个适配器:chatgpt、claude、gemini、deepseek、kimi、doubao、yuanbao、grok
-- `apps/extension` - 浏览器插件(WXT,Manifest V3);`lib/platforms.ts` 是支持站点的唯一清单
-- `docs/ARCHITECTURE.md` - 核心、适配器与校验机制如何组合
+- **“页面还没准备好”**：扩展安装前打开的标签页需要刷新一次。
+- **目标网站显示未登录**：先登录，再点回执里的“重试”。
+- **附件“未交付”**：看回执里的原因；可以用“下载缺失附件”，手动拖进目标对话。
+- **读取不完整**：滚动一下原对话再试；仍不行请提 issue，附上回执里的诊断信息（已脱敏）。
 
 ## 开发
 
-早期预览版,还没上架商店;每个 GitHub Release 都附带 Chrome、Edge、Firefox 安装包。`npm test` 跑单元测试,`npm run build:extension` 构建 Chrome 版,`npm run zip:all` 一次打出三个浏览器的包。README 里的截图由真实弹窗渲染:`npm run build:extension && python3 tools/screenshots/shoot.py && python3 tools/screenshots/compose.py`。想贡献适配器,从 `docs/ARCHITECTURE.md` 开始。
+```bash
+npm ci
+npm test                 # 构建各包并运行全部单元测试
+npm run typecheck
+npm run build:extension  # Chrome 版到 apps/extension/.output/chrome-mv3
+npm run zip:all          # Chrome、Edge、Firefox 三个 zip
+npm run build:website    # 官网静态文件到 apps/website/dist
+npm run e2e              # 模拟页面上的端到端迁移测试（需要 playwright）
+npm run check:website    # 官网多视口、深浅色和可访问性检查
+```
+
+- 架构：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- 测试与真实账号测试清单：[docs/TESTING.md](docs/TESTING.md)
+- 升级进度：[docs/UPGRADE_PROGRESS.md](docs/UPGRADE_PROGRESS.md)
+- 更新日志：[CHANGELOG.md](CHANGELOG.md)
+- 贡献：[CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## 许可证
 
-GPL-3.0。`.aictx` 格式规范之后可能单独以更宽松的许可证发布,方便其他工具互通。
+GPL-3.0。
