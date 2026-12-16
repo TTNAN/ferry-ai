@@ -152,6 +152,27 @@ async function uncertainBanner(): Promise<string> {
 
 // ---------------------------------------------------------------- history
 
+function firstSteps(kind: 'history' | 'projects' | 'memory' | 'presets') {
+  const entries = {
+    history: [L('带走第一段对话', 'Bring your first chat'), L('打开一个 AI 对话页，点工具栏里的帆船，选择保存或迁移。你也可以在这里打开已有的存档。','Open an AI conversation and use the sail in your toolbar to save or transfer it. Already have an archive? Read it here.'), L('打开存档阅读器','Read an archive'), ''],
+    projects: [L('把一个项目的讨论放在一起','Bring related chats together'), L('先新建项目，再从历史中加入对话。生成项目简介后，换一个 AI 也能接着做。','Create a project, add conversations from History, then take the brief to another AI.'), L('创建第一个项目','Create a project'), 'proj-new'],
+    memory: [L('让新对话记得你的偏好','Start with your preferences'), L('把常用语言、工作方式和背景写成一组。迁移时可以选择带上哪一组。','Group your language, work style and background. Choose which set to bring on each transfer.'),L('从示例组合开始','Start from examples'), 'mem-template'],
+    presets: [L('保存常走的路线','Save a frequent route'), L('例如，把最近十轮对话带到 Claude 审查代码。你可以随时修改平台和消息范围。','For example, send the last ten turns to Claude for code review. You can edit the route and range later.'),L('添加示例预设','Add example presets'),'pre-template'],
+  };
+  const [title, detail, label, action] = entries[kind];
+  return `<section class="first-steps">
+    <div class="illustration" aria-hidden="true">
+      <svg viewBox="0 0 260 160" fill="none"><circle cx="155" cy="72" r="53" fill="#ff7546"/>
+      <path d="M126 14L69 107H126Z" fill="currentColor"/><path d="M131 33V106L176 96Z" fill="var(--tx2)"/>
+      <path d="M52 110Q122 122 190 103L173 124H67Z" fill="var(--tx)"/>
+      <path d="M10 129q26 -5 53 0t51 0 53 0 51 0M41 138q27 -5 54 0t54 0 55 0M74 148h75" stroke="currentColor" stroke-width="2"/>
+      <path d="M23 55l11 5 9 -8M50 37l10 4 9 -7" stroke="var(--tx)" stroke-width="2"/></svg>
+    </div>
+    <div><h2>${title}</h2><p>${detail}</p>
+    ${action ? `<button class="btn launch" data-act="${action}">${label}${I.arrow()}</button>` : `<a class="btn launch" href="#/viewer">${label}${I.arrow()}</a>`}
+    </div></section>`;
+}
+
 async function renderHistory(): Promise<string> {
   ui.query ??= '';
   ui.filters ??= {} as SearchFilters;
@@ -163,7 +184,9 @@ async function renderHistory(): Promise<string> {
   const sel = ui.selected as Set<string>;
   const list = hits.length
     ? `<ul class="hits">${hits.map((h) => hitRow(h, lang, Date.now(), sel.has(h.record.id), projects)).join('')}</ul>`
-    : `<div class="empty">${I.history(28)}<p>${esc(ui.query || Object.keys(f).length ? L('没有匹配的记录。', 'No matching records.') : L('还没有历史记录。迁移或保存的对话会出现在这里，只存在这个浏览器里。', 'No history yet. Chats you transfer or save appear here, stored only in this browser.'))}</p></div>`;
+    : usage.records ? `<div class="empty">${I.search(28)}<p>${L('没有匹配的记录。','No matching records.')}</p><button class="btn" data-act="reset-search">${L('清除筛选','Clear filters')}</button></div>` : firstSteps('history');
+  if (!usage.records) return `${pageHead(L('对话历史','Chat history'),L('对话和文件保存在当前浏览器中。','Your chats and files stay in this browser.'),`<label class="btn sm">${I.upload(14)}${L('导入历史','Import history')}<input type="file" accept=".json" data-act="hist-import" hidden></label>`)}${await uncertainBanner()}${list}
+    <div class="launchpad">${[['projects',I.folder(),L('项目空间','Projects'),L('汇总相关对话','Collect related chats')],['memory',I.brain(),L('记忆','Memory'),L('管理背景和偏好','Manage preferences')],['presets',I.layers(),L('迁移预设','Presets'),L('保存常用的迁移方式','Save transfer settings')]].map(([route,icon,name,desc])=>`<a href="#/${route}">${icon}<b>${name}</b><span>${desc}</span></a>`).join('')}</div>`;
   return `${pageHead(L('历史', 'History'), L(`${usage.records} 条记录 · ${usage.files} 个附件 ${fmtSize(usage.fileBytes)}`, `${usage.records} records · ${usage.files} files ${fmtSize(usage.fileBytes)}`),
     `<button class="btn sm" data-act="hist-export-all">${I.export(14)}${esc(L('导出全部', 'Export all'))}</button><label class="btn sm">${I.upload(14)}${esc(L('导入', 'Import'))}<input type="file" accept=".json,application/json" data-act="hist-import" hidden></label>`)}
     <div class="search">${I.search(16)}<input class="input" type="search" data-input="q" placeholder="${esc(L('搜索标题和消息正文…（/ 聚焦）', 'Search titles and messages… (press /)'))}" value="${esc(ui.query)}" aria-label="${esc(L('搜索', 'Search'))}"></div>
@@ -309,7 +332,6 @@ async function renderTransfer(q: URLSearchParams): Promise<string> {
           <div class="radios inline">
             <label class="radio"><input type="radio" name="compact" data-input="compact" value="full" ${spec.compact !== 'lite' ? 'checked' : ''}>${esc(L('完整模式', 'Full'))}</label>
             <label class="radio"><input type="radio" name="compact" data-input="compact" value="lite" ${spec.compact === 'lite' ? 'checked' : ''}>${esc(L('精简模式（本地规则）', 'Lite (local rules)'))}</label>
-            <label class="radio dis" title="${esc(L('需要你自己配置的模型，尚未提供', 'Needs a model you configure; not available yet'))}"><input type="radio" disabled>${esc(L('智能摘要（计划中）', 'Smart summary (planned)'))}</label>
           </div>
           <p class="hint faint">${esc(L('精简模式只删除空白、重复消息和重复引用，不改写内容；原始存档保持不变。', 'Lite only removes blank space, repeated messages and repeated quotes; it never rewrites. The saved original stays untouched.'))}</p>
         </section>
@@ -433,7 +455,7 @@ async function renderProjects(q: URLSearchParams): Promise<string> {
     const arch = shown.filter((p) => p.archived);
     return `${pageHead(L('项目空间', 'Projects'), L('把不同平台的对话按项目归在一起，随时生成项目上下文带去新的 AI。', 'Group chats from any platform by project, and take a project brief to a new AI any time.'), `<button class="btn sm" data-act="proj-new">${I.plus(14)}${esc(L('新建项目', 'New project'))}</button>`)}
       <div class="search">${I.search(16)}<input class="input" type="search" data-input="pq" placeholder="${esc(L('搜索项目内容', 'Search projects'))}" value="${esc(ui.pq)}"></div>
-      ${active.length ? `<div class="grid">${active.map((p) => projectCard(p, records.filter((r) => r.projectId === p.id).length, lang)).join('')}</div>` : `<div class="empty">${I.folder(28)}<p>${esc(L('还没有项目。新建一个，然后在历史里把对话加进来。', 'No projects yet. Create one, then add chats from History.'))}</p></div>`}
+      ${active.length ? `<div class="grid">${active.map((p) => projectCard(p, records.filter((r) => r.projectId === p.id).length, lang)).join('')}</div>` : ui.pq ? `<div class="empty">${L('没有匹配的项目','No matching projects')}</div>` : firstSteps('projects')}
       ${arch.length ? `<details class="arch-list"><summary>${esc(L(`已归档 ${arch.length}`, `Archived ${arch.length}`))}</summary><div class="grid">${arch.map((p) => projectCard(p, records.filter((r) => r.projectId === p.id).length, lang)).join('')}</div></details>` : ''}`;
   }
   const p = projects.find((x) => x.id === id);
@@ -466,7 +488,7 @@ async function renderMemory(q: URLSearchParams): Promise<string> {
     return `${pageHead(L('记忆', 'Memory'), L('你自己维护的背景信息，只存在本地。迁移时可以选一个组合作为新 AI 的开场上下文；不会自动读取或发送。', 'Background you write yourself, kept locally. Pick a set as opening context when you transfer; nothing is read or sent automatically.'),
       `<button class="btn sm" data-act="mem-new">${I.plus(14)}${esc(L('新建组合', 'New set'))}</button><button class="btn sm" data-act="mem-export">${I.export(14)}${esc(L('导出', 'Export'))}</button><label class="btn sm">${I.upload(14)}${esc(L('导入', 'Import'))}<input type="file" accept=".json" data-act="mem-import" hidden></label>`)}
       ${ui.memImport ? memImportPreview(sets) : ''}
-      ${sets.length ? `<div class="grid">${sets.map((m) => memorySetCard(m, settings.defaultMemorySet === m.id, lang)).join('')}</div>` : `<div class="empty">${I.brain(28)}<p>${esc(L('还没有记忆组合。可以建“开发模式”“写作模式”等。', 'No memory sets yet. Try "Dev mode" or "Writing mode".'))}</p><button class="btn" data-act="mem-template">${esc(L('用示例组合开始', 'Start from examples'))}</button></div>`}`;
+      ${sets.length ? `<div class="grid">${sets.map((m) => memorySetCard(m, settings.defaultMemorySet === m.id, lang)).join('')}</div>` : firstSteps('memory')}`;
   }
   const set = sets.find((s) => s.id === id);
   if (!set) return `<div class="empty"><p>${esc(L('组合不存在。', 'Set not found.'))}</p></div>`;
@@ -504,7 +526,7 @@ async function renderPresets(q: URLSearchParams): Promise<string> {
   const id = q.get('id');
   if (!id) {
     return `${pageHead(L('迁移预设', 'Transfer presets'), L('把常用的迁移方式存下来：来源、目标、范围、附件、精简和记忆。', 'Save how you usually transfer: source, target, range, files, lite mode and memory.'), `<button class="btn sm" data-act="pre-new">${I.plus(14)}${esc(L('新建预设', 'New preset'))}</button>`)}
-      ${presets.length ? `<div class="grid">${presets.map((p) => presetCard(p, lang)).join('')}</div>` : `<div class="empty">${I.layers(28)}<p>${esc(L('还没有预设。', 'No presets yet.'))}</p><button class="btn" data-act="pre-template">${esc(L('添加示例预设', 'Add example presets'))}</button></div>`}`;
+      ${presets.length ? `<div class="grid">${presets.map((p) => presetCard(p, lang)).join('')}</div>` : firstSteps('presets')}`;
   }
   const p0 = presets.find((x) => x.id === id);
   if (!p0) return `<div class="empty"><p>${esc(L('预设不存在。', 'Preset not found.'))}</p></div>`;
@@ -683,6 +705,7 @@ const acts: Record<string, (el: HTMLElement, ev: Event) => unknown> = {
   again: (el) => transferAgain(el.dataset.id!),
   'export-one': (el) => exportRecord(el.dataset.id!, 'zip'),
   'export-fmt': (el) => exportRecord(el.dataset.id!, el.dataset.fmt!),
+  'reset-search'() { ui.filters = {}; ui.query = ''; void render(); },
   async 'del-one'(el) { await browser.runtime.sendMessage({ type: 'ferry:purge', scope: 'records', ids: [el.dataset.id!] }); toast(L('已永久删除', 'Deleted')); if (parseRoute().route === 'view') location.hash = '#/history'; else void render(); },
   'bulk-clear'() { ui.selected = new Set(); ui.confirmBulk = false; void render(); },
   async 'bulk-delete'() {

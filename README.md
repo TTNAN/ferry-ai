@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner-zh.png" alt="Ferry 渡:AI 可以换,思路不用断" width="100%">
+  <img src="apps/website/public/og-zh.png" alt="Ferry 渡:换个 AI，接着聊" width="100%">
 </p>
 
 <p align="center">
@@ -13,13 +13,15 @@
 
 # Ferry 渡
 
-**AI 可以换，思路不用断。**
+**换个 AI，接着聊。**
 
-把正在进行的对话带到另一个 AI：保留消息、附件和上下文，接着刚才的思路继续。Ferry 是一个开源浏览器扩展，支持 ChatGPT、Claude、Gemini、DeepSeek、Kimi、豆包、元宝、Grok 之间任意互带。
+> 这是 0.3.0-dev 预览分支。官网当前下载的是稳定版 v0.1.0。八个平台的登录态实测仍待完成，附件能否交付请查看回执。
+
+把正在进行的对话带到另一个 AI：保留消息、附件和上下文，接着刚才的思路继续。Ferry 是一个开源浏览器扩展，支持 ChatGPT、Claude、Gemini、DeepSeek、Kimi、豆包、元宝、Grok 等平台。
 
 本地处理 · 无 Ferry 服务器 · 不自动发送。
 
-<p align="center"><img src="docs/images/popup-zh.png" alt="Ferry 弹窗" width="100%"></p>
+<p align="center"><img src="docs/images/preview.webp" alt="Ferry 弹窗" width="100%"></p>
 
 ## 它能做什么
 
@@ -73,7 +75,7 @@ Ferry 还没有上架商店。到 [Releases](https://github.com/TTNAN/ferry-ai/r
 - “目标页已显示”只说明页面显示了附件且没报错，不代表 AI 读懂了。
 - 上传结果靠观察页面判断（附件卡片、报错提示），各网站样式不同，可能显示为“待确认”。
 - 平台改版可能让适配器失效；Firefox 读不到没有直链的文件卡片。
-- 智能摘要（由你选择的模型生成）和页面上的逐条“从这里迁移”按钮还在计划中。
+- 在设置里连接本机 Ollama 后，可在历史详情生成摘要。默认关闭，使用前请核对结果。消息旁的帆船按钮可在设置里关闭，实际位置取决于平台页面结构。
 
 ## 故障排除
 

@@ -21,13 +21,10 @@
     matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (root.dataset.theme === 'system') root.dataset.themeResolved = resolve('system'); });
   }
 
-  // The voyage layer (harbours, boat) belongs to the hero; hide it once the hero has scrolled away.
-  const voyage = document.querySelector('[data-voyage]');
-  const hero = document.querySelector('.hero');
-  if (voyage && hero && 'IntersectionObserver' in window) {
-    new IntersectionObserver(([e]) => voyage.classList.toggle('away', e.intersectionRatio < 0.35), { threshold: [0, 0.35, 1] }).observe(hero);
+  const crossing = document.querySelector(".crossing");
+  if (crossing && "IntersectionObserver" in window) {
+    new IntersectionObserver(([entry]) => crossing.classList.toggle("away", !entry.isIntersecting)).observe(crossing);
   }
-
   // Header hairline once the page scrolls.
   const top = document.querySelector('[data-top]');
   const onScroll = () => top && top.classList.toggle('scrolled', scrollY > 8);

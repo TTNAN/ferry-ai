@@ -142,6 +142,35 @@
     stage.classList.add('sent');
     receipt.querySelector('[data-r-note]').textContent = D.t.sent;
   });
+  // Pick a route on the chart. Only the sample conversation is used.
+  const from = document.querySelector('[data-end=from]');
+  const to = document.querySelector('[data-end=to]');
+  const trip = document.querySelector('[data-trial]');
+  let pair = [from.value, to.value];
+  function changeRoute(changed) {
+    if (from.value === to.value) {
+      if (changed === from) to.value = pair[0];
+      else from.value = pair[1];
+    }
+    pair = [from.value, to.value];
+    [from, to].forEach((field, i) => {
+      field.closest('label').querySelector('img').src = '/platforms/' + field.value + '.png';
+      document.querySelector(i ? '[data-destination]' : '[data-origin]').textContent = D.names[field.value];
+    });
+    D.modes[0].src = from.value;
+    D.modes[0].dst = to.value;
+    tabs[0].click();
+  }
+  from.onchange = () => changeRoute(from);
+  to.onchange = () => changeRoute(to);
+  document.querySelector('.reverse').onclick = () => {
+    [from.value, to.value] = [to.value, from.value];
+    changeRoute();
+  };
+  trip.onclick = () => {
+    changeRoute();
+    play();
+  };
   stage.classList.add('js-on');
   reset(); render();
   // Play once when the demo scrolls into view, unless the visitor has already taken over.

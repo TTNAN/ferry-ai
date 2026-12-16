@@ -7,7 +7,7 @@ const now = Date.parse('2026-12-15T04:00:00Z');
 const rec = (id: string, platform: string, title: string, n: number, lastTarget?: string, lastOutcome?: 'done' | 'partial' | 'pending', minsAgo = 3) => ({ id: `${platform}:${id}`, platform, conversationId: id, version: 1, title, messageCount: n, attachmentCount: 1, attachmentBytes: 0, approxTokens: n * 180, capturedAt: '', updatedAt: new Date(now - minsAgo * 60_000).toISOString(), lastTarget, lastOutcome });
 const recent = [rec('a', 'chatgpt', 'Landing page copy, warmer tone', 28, 'claude', 'done', 4), rec('b', 'gemini', 'GitHub 项目改进建议', 46, 'kimi', 'partial', 90), rec('c', 'deepseek', 'SQL index review', 12, undefined, undefined, 60 * 26)];
 const base = (lang: 'zh' | 'en', over: Partial<PopupState> = {}): PopupState => ({
-  lang, theme: 'dark', version: '0.2.0', view: 'home', page: { platform: 'chatgpt', title: lang === 'zh' ? '落地页文案改写' : 'Landing page copy, warmer tone' }, pageRecord: null, current: recent[0] as never,
+  lang, theme: 'dark', version: '0.3.0', view: 'home', page: { platform: 'chatgpt', title: lang === 'zh' ? '落地页文案改写' : 'Landing page copy, warmer tone' }, pageRecord: null, current: recent[0] as never,
   targets: ['claude', 'gemini', 'kimi', 'deepseek', 'doubao', 'yuanbao', 'grok', 'chatgpt'], target: 'claude', pinned: ['claude'], expanded: false, busy: null, job: null, receipt: null, recent: recent as never,
   toast: null, menu: null, error: null, length: null, firstRun: false, shortcut: 'Alt+Shift+F', now, ...over,
 });

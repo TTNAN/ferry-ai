@@ -48,7 +48,7 @@ with sync_playwright() as p:
     for f in range(end):
         t = f / fps
         while ei < len(events) and events[ei][0] <= t:
-            try: pg.evaluate(events[ei][1])
+            try: pg.evaluate('() => { ' + events[ei][1] + '; }')
             except Exception as e: print('event failed', events[ei][0], e, flush=True)
             ei += 1
         y = scroll_at(t)

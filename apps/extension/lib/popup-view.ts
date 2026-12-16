@@ -456,7 +456,7 @@ body{width:392px}
 .link{display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--tx2);font-weight:500;padding:2px 4px;border-radius:6px}.link:hover{color:var(--tx);background:var(--hover)}
 .tgs{padding-bottom:14px}
 .tg-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.tg{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px 8px;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);transition:box-shadow var(--fast) var(--ease),background var(--fast),transform var(--fast) var(--ease)}
+.tg{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 4px 10px;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);transition:box-shadow var(--fast) var(--ease),background var(--fast),transform var(--fast) var(--ease)}
 .tg:hover:not(:disabled){background:var(--hover);transform:translateY(-1px)}
 .tg.on{box-shadow:inset 0 0 0 1.5px var(--acc),0 0 0 3px var(--accsoft)}
 .tg-n{font-size:11.5px;font-weight:550;white-space:nowrap}.tg-s{font-size:10px;color:var(--tx3);margin-top:-4px}

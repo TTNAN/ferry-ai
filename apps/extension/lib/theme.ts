@@ -19,7 +19,7 @@ export function nextTheme(t: Theme): Theme {
 const DARK = `
   --bg:#0B1016; --bg2:#10171F; --card:#131B24; --hover:#1A2531; --panel:#131B24; --panel2:#1A2531;
   --line:rgba(148,163,184,.12); --line2:rgba(148,163,184,.22);
-  --tx:#F4F7FA; --tx2:#94A3B8; --tx3:#748398;
+  --tx:#F4F7FA; --tx2:#94A3B8; --tx3:#98A7BB;
   --acc:#2DD4BF; --acc2:#60A5FA; --onacc:#04201C; --accsoft:rgba(45,212,191,.12);
   --ok:#34D399; --info:#60A5FA; --violet:#60A5FA; --warn:#FBBF24; --bad:#F87171; --muted:#3B4A5C;
   --glow:0 0 0 1px rgba(45,212,191,.35), 0 8px 24px -12px rgba(45,212,191,.45);
@@ -31,8 +31,8 @@ const DARK = `
 const LIGHT = `
   --bg:#F7F9F9; --bg2:#FFFFFF; --card:#FFFFFF; --hover:#EEF2F3; --panel:#FFFFFF; --panel2:#EEF2F3;
   --line:#E5E9ED; --line2:#D3DAE1;
-  --tx:#101820; --tx2:#5B6B7F; --tx3:#7A8899;
-  --acc:#0F9F91; --acc2:#2563EB; --onacc:#FFFFFF; --accsoft:rgba(15,159,145,.10);
+  --tx:#101820; --tx2:#5B6B7F; --tx3:#5D6D82;
+  --acc:#087C70; --acc2:#2563EB; --onacc:#FFFFFF; --accsoft:rgba(15,159,145,.10);
   --ok:#059669; --info:#2563EB; --violet:#2563EB; --warn:#B45309; --bad:#DC2626; --muted:#CBD5E1;
   --glow:0 0 0 1px rgba(15,159,145,.35), 0 8px 20px -12px rgba(15,159,145,.5);
   --shadow:0 20px 44px -22px rgba(16,24,32,.28), 0 0 0 1px rgba(16,24,32,.06);

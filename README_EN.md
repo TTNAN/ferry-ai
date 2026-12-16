@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner-en.png" alt="Ferry: Switch AI. Keep your context." width="100%">
+  <img src="apps/website/public/og-en.png" alt="Ferry: Switch AI. Keep talking." width="100%">
 </p>
 
 <p align="center">
@@ -13,13 +13,15 @@
 
 # Ferry
 
-**Switch AI. Keep your context.**
+**Switch AI. Keep talking.**
 
-Take an ongoing conversation to another AI with its messages, files and context, and continue where you left off. Ferry is an open-source browser extension for ChatGPT, Claude, Gemini, DeepSeek, Kimi, Doubao, Yuanbao and Grok, in any direction.
+> This branch previews 0.3.0-dev. The website currently offers stable v0.1.0. Signed-in testing is pending across all eight platforms. Check the receipt for attachment status.
+
+Take an ongoing conversation to another AI with its messages, files and context, and continue where you left off. Ferry is an open-source browser extension for ChatGPT, Claude, Gemini, DeepSeek, Kimi, Doubao, Yuanbao and Grok.
 
 Processed locally. No Ferry servers. You control sending.
 
-<p align="center"><img src="docs/images/popup-en.png" alt="The Ferry popup" width="100%"></p>
+<p align="center"><img src="docs/images/preview.webp" alt="The Ferry popup" width="100%"></p>
 
 ## What it does
 
@@ -71,7 +73,7 @@ Generated from `apps/extension/lib/platforms.ts`, the same data the extension an
 - "Shown on page" means the page shows the file without an error, not that the AI read it.
 - Upload results are judged by watching the page (file chips, error messages); site layouts differ, so some results show as pending.
 - Site redesigns can break adapters; Firefox cannot read file cards that have no direct link.
-- Smart summaries (from a model you choose) and in-page per-message "transfer from here" buttons are planned.
+- Connect local Ollama in Settings to summarize a saved chat. This is off by default. Check the result before use. The optional message shortcut depends on the site layout.
 
 ## Troubleshooting
 

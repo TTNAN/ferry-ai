@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0-dev (preview)
+
+- Try a route between two platforms on the new illustrated homepage. Five scenarios show delivery outcomes with sample data.
+- Browse history, projects, memories and presets in the redesigned extension workspace.
+- Try an optional message shortcut and local Ollama summaries. Signed-in platform checks are pending.
+- Clear abandoned drafts and discard retry copies when history is disabled. Browser packages use numeric version 0.3.0.
+
 ## 0.2.0 (unreleased, branch feat/ferry-next)
 
 ### Reliability

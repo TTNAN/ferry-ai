@@ -8,7 +8,7 @@ const rec = (id: string, platform: string, title: string, n: number, lastTarget?
 const recent = [rec('b', 'gemini', 'GitHub 项目改进建议', 46, 'kimi', 'partial', 90), rec('c', 'deepseek', 'SQL 索引优化', 12, undefined, undefined, 60 * 26)];
 const cur = rec('a', 'chatgpt', '落地页文案改写', 28);
 const S = (over: Partial<PopupState> = {}): PopupState => ({
-  lang: 'zh', theme: 'dark', version: '0.3.0-dev', view: 'home', page: { platform: 'chatgpt', title: '落地页文案改写' }, pageRecord: null, current: cur as never,
+  lang: 'zh', theme: 'dark', version: '0.3.0', view: 'home', page: { platform: 'chatgpt', title: '落地页文案改写' }, pageRecord: null, current: cur as never,
   targets: ['claude', 'gemini', 'kimi', 'deepseek', 'doubao', 'yuanbao', 'grok', 'chatgpt'], target: 'claude', pinned: ['claude'], expanded: false, busy: null, job: null, receipt: null, recent: recent as never,
   toast: null, menu: null, error: null, length: null, firstRun: false, shortcut: 'Alt+Shift+F', now, ...over,
 });

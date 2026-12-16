@@ -24,15 +24,17 @@ export function nav(route: Route, lang: Lang, version: string): string {
   return `<aside class="side">
     <a class="side-brand" href="#/history">${I.sail(22)}<b>Ferry</b><span class="zh">渡</span></a>
     <nav aria-label="${esc(L('页面', 'Pages'))}">
+      <span class="nav-group">${L('工作空间','Workspace')}</span>
       ${item('history', I.history(), L('历史', 'History'))}
       ${item('projects', I.folder(), L('项目空间', 'Projects'))}
       ${item('memory', I.brain(), L('记忆', 'Memory'))}
       ${item('presets', I.layers(), L('迁移预设', 'Presets'))}
+      <span class="nav-group">${L('工具','Tools')}</span>
       ${item('viewer', I.file(), L('存档阅读器', 'Archive viewer'))}
       ${item('tools', I.terminal(), L('导入与交接', 'Import & handoff'))}
       ${item('settings', I.settings(), L('设置', 'Settings'))}
     </nav>
-    <div class="side-ft faint">${esc(L('本地处理 · 无 Ferry 服务器', 'Processed locally · No Ferry servers'))}<br>v${esc(version)}</div>
+    <div class="side-ft faint"><a class="nav-i" href="#/welcome">${I.sail(16)}${L("使用指南","Quick tour")}</a><br>${esc(L('本地处理 · 无 Ferry 服务器', 'Processed locally · No Ferry servers'))}<br>v${esc(version)}</div>
   </aside>`;
 }
 
