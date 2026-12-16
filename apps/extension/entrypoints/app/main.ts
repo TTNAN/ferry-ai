@@ -108,7 +108,7 @@ async function renderWelcome(): Promise<string> {
   const skip = `<button class="link" data-act="wl-skip">${esc(L('跳过', 'Skip'))}</button>`;
   const order = orderTargets(settings);
   let body = '';
-  if (step === 0) body = `<div class="wl-sail" aria-hidden="true">${I.sail(54)}</div>
+  if (step === 0) body = `<div class="wl-sail" aria-hidden="true">${I.logo(60)}</div>
     <h1>${esc(L('欢迎使用 Ferry 渡', 'Welcome to Ferry'))}</h1>
     <p class="wl-lede">${esc(L('把正在进行的 AI 对话带到另一个 AI：消息、附件和上下文一起走，接着刚才的思路继续。', 'Take a conversation to another AI with its messages, files and context, and pick up where you left off.'))}</p>
     <ul class="wl-points"><li>${esc(L('在你的浏览器里本地处理，没有 Ferry 服务器和账号', 'Processed in your browser: no Ferry servers, no account'))}</li><li>${esc(L('每次迁移都有回执，写清楚什么带到了、什么没带到', 'Every transfer comes with a receipt of what made it and what did not'))}</li><li>${esc(L('Ferry 从不替你点发送', 'Ferry never presses send for you'))}</li></ul>`;
@@ -161,13 +161,7 @@ function firstSteps(kind: 'history' | 'projects' | 'memory' | 'presets') {
   };
   const [title, detail, label, action] = entries[kind];
   return `<section class="first-steps">
-    <div class="illustration" aria-hidden="true">
-      <svg viewBox="0 0 260 160" fill="none"><circle cx="155" cy="72" r="53" style="fill:var(--acc);opacity:.85"/>
-      <path d="M126 14L69 107H126Z" fill="currentColor"/><path d="M131 33V106L176 96Z" style="fill:var(--tx2)"/>
-      <path d="M52 110Q122 122 190 103L173 124H67Z" style="fill:var(--tx)"/>
-      <path d="M10 129q26 -5 53 0t51 0 53 0 51 0M41 138q27 -5 54 0t54 0 55 0M74 148h75" stroke="currentColor" stroke-width="2"/>
-      <path d="M23 55l11 5 9 -8M50 37l10 4 9 -7" style="stroke:var(--tx)" stroke-width="2"/></svg>
-    </div>
+    <div class="illustration" aria-hidden="true"><img src="/icon/128.png" alt="" width="200" height="200"></div>
     <div><h2>${title}</h2><p>${detail}</p>
     ${action ? `<button class="btn launch" data-act="${action}">${label}${I.arrow()}</button>` : `<a class="btn launch" href="#/viewer">${label}${I.arrow()}</a>`}
     </div></section>`;
@@ -921,7 +915,7 @@ root.addEventListener('change', async (ev) => {
       break;
     }
     case 's-lang': settings = await writeSettings(kv, { lang: v as Settings['lang'] }); setLang(); break;
-    case 's-theme': settings = await writeSettings(kv, { theme: v as Settings['theme'] }); break;
+    case 's-theme': settings = await writeSettings(kv, { theme: v as Settings['theme'], themeChosen: true }); break;
     case 's-length': settings = await writeSettings(kv, { lengthCheck: checked }); break;
     case 's-scan': settings = await writeSettings(kv, { scanBeforeTransfer: checked }); break;
     case 's-raw': settings = await writeSettings(kv, { includeRawOnPlace: checked }); break;

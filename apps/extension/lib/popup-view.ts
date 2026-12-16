@@ -93,7 +93,7 @@ function header(s: PopupState): string {
     ? `<button class="ib" data-act="back" aria-label="${esc(S.back[L])}" title="${esc(S.back[L])}">${I.chevronL(16)}</button>` : '';
   return `<header class="hd">
     ${back}<img class="brandmark" src="/icon/128.png" alt="" width="30" height="30">
-    <div class="brand"><b>Ferry</b><span class="zh">渡</span><span class="ver">${esc(s.version)}</span></div>
+    <div class="brand"><b>Ferry</b><span class="zh">渡</span></div>
     <div class="sp"></div>
     <button class="pill" data-act="lang" aria-label="${esc(t(L, 'langLabel'))}" title="中文 / English">${S.toggle[L]}</button>
     <button class="ib" data-act="theme" aria-label="${esc(t(L, 'themeLabel', themeName))}" title="${esc(themeName)}">${themeIcon}</button>
@@ -105,7 +105,7 @@ function sourceCard(s: PopupState): string {
   const L = s.lang;
   if (!s.page) {
     const first = s.firstRun && !s.recent.length;
-    return `<div class="src empty"><span class="logo ghost">${I.sail(20)}</span>
+    return `<div class="src empty"><span class="logo brandtile">${I.logo(34)}</span>
       <div class="grow"><div class="t">${esc(first ? t(L, 'firstRunTitle') : S.notSupportedTitle[L])}</div><div class="m wrap">${esc(first ? t(L, 'firstRunBody') : S.notSupportedMeta[L])}</div></div></div>`;
   }
   const rec = s.pageRecord;

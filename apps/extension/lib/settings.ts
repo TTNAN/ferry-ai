@@ -36,11 +36,13 @@ export interface Settings {
   localSummary: { enabled: boolean; endpoint: string; model: string };
   /** The welcome steps were finished or skipped. */
   onboarded: boolean;
+  /** The theme was picked by hand; until then Ferry is light. */
+  themeChosen?: boolean;
 }
 
 export const DEFAULTS: Settings = {
   lang: 'auto',
-  theme: 'auto',
+  theme: 'light',
   retention: 'last30',
   pinned: [],
   recentTargets: [],
@@ -70,9 +72,11 @@ export async function readSettings(kv: KV): Promise<Settings> {
   // Carry over 0.1.x preferences once.
   if (!got[SETTINGS_KEY]) {
     if (got.ferryLang === 'zh' || got.ferryLang === 'en') s.lang = got.ferryLang;
-    if (got.ferryTheme === 'dark' || got.ferryTheme === 'light') s.theme = got.ferryTheme;
+    if (got.ferryTheme === 'dark' || got.ferryTheme === 'light') { s.theme = got.ferryTheme; s.themeChosen = true; }
     if (typeof got.ferryTarget === 'string' && platformById(got.ferryTarget)) s.recentTargets = [got.ferryTarget];
   }
+  // Light is the default until the theme is picked by hand.
+  if (!s.themeChosen) s.theme = 'light';
   s.pinned = s.pinned.filter((id) => platformById(id));
   s.recentTargets = s.recentTargets.filter((id) => platformById(id));
   return s;

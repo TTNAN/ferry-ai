@@ -4,9 +4,7 @@ import pkg from './package.json' with { type: 'json' };
 
 export default defineConfig({
   manifest: ({ browser }) => ({
-    // Store version stays below 0.3.0 so the stable 0.3.0 can update the preview; the label is what people see.
     version: pkg.version,
-    ...(browser !== "firefox" ? {version_name: "0.3.0 Preview"} : {}),
     name: 'Ferry 渡 · Take this chat to another AI',
     icons: {
       16: 'icon/16.png',

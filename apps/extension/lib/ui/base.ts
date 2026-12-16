@@ -13,7 +13,7 @@ ${themeCss('.ferry')}
 html,body{margin:0;padding:0}
 .ferry{--r-lg:14px;--r-md:10px;--r-sm:8px;--ease:cubic-bezier(.2,.8,.2,1);--fast:160ms;--mid:220ms;
   font:13px/1.5 ${FONT_STACK};color:var(--tx);background:var(--bg);-webkit-font-smoothing:antialiased;font-feature-settings:'tnum' 1,'cv11' 1;letter-spacing:-.003em}
-.ferry button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+:where(.ferry) button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
 .ferry button:disabled{cursor:not-allowed;opacity:.45}
 .ferry a{color:inherit}
 .ferry :focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:6px}

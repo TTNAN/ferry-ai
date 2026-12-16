@@ -8,7 +8,7 @@ export type Theme = 'auto' | 'dark' | 'light';
 export const THEMES: Theme[] = ['auto', 'dark', 'light'];
 
 export function themeFrom(stored: unknown): Theme {
-  return stored === 'dark' || stored === 'light' ? stored : 'auto';
+  return stored === 'auto' || stored === 'dark' ? stored : 'light';
 }
 
 export function nextTheme(t: Theme): Theme {
@@ -18,8 +18,8 @@ export function nextTheme(t: Theme): Theme {
 // The 0.1 look (he prefers it): midnight navy wash, a teal-to-blue accent taken from the sail logo.
 // --card/--hover/--accsoft/--sea are the names 0.2+ code uses; they map onto the 0.1 panels.
 const DARK = `
-  --bg:#070d1c; --bg2:#0f1b34; --panel:rgba(255,255,255,.045); --panel2:rgba(255,255,255,.08);
-  --card:rgba(255,255,255,.045); --hover:rgba(255,255,255,.08); --solid:#0f1b34;
+  --bg:#0f1930; --bg2:#172543; --panel:rgba(255,255,255,.045); --panel2:rgba(255,255,255,.08);
+  --card:rgba(255,255,255,.045); --hover:rgba(255,255,255,.08); --solid:#172543;
   --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.16);
   --tx:#eef2fb; --tx2:#9aa6c0; --tx3:#7a86a1;
   --acc:#35e0c2; --acc2:#3aa0ff; --onacc:#04121a; --accsoft:rgba(53,224,194,.14);
@@ -28,7 +28,7 @@ const DARK = `
   --shadow:0 24px 60px -18px rgba(0,0,0,.65), 0 0 0 1px rgba(255,255,255,.07);
   --wash:radial-gradient(120% 60% at 100% 0%, rgba(58,160,255,.16), transparent 60%),
          radial-gradient(90% 50% at 0% 0%, rgba(53,224,194,.12), transparent 60%),
-         linear-gradient(180deg,#0a1328 0%,#070d1c 60%);
+         linear-gradient(180deg,#14223f 0%,#0f1930 60%);
   --sea:rgba(58,160,255,.10);
   --tilebg:#ffffff; color-scheme: dark;`;
 

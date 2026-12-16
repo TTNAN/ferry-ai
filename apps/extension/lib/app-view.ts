@@ -22,7 +22,7 @@ export function nav(route: Route, lang: Lang, version: string): string {
   const L = tx(lang);
   const item = (r: Route, icon: string, label: string) => `<a class="nav-i${route === r || (r === 'history' && route === 'view') ? ' on' : ''}" href="#/${r}" ${route === r ? 'aria-current="page"' : ''}>${icon}<span>${esc(label)}</span></a>`;
   return `<aside class="side">
-    <a class="side-brand" href="#/history">${I.sail(22)}<b>Ferry</b><span class="zh">渡</span></a>
+    <a class="side-brand" href="#/history">${I.logo(30)}<b>Ferry</b><span class="zh">渡</span></a>
     <nav aria-label="${esc(L('页面', 'Pages'))}">
       <span class="nav-group">${L('工作空间','Workspace')}</span>
       ${item('history', I.history(), L('历史', 'History'))}
@@ -34,7 +34,7 @@ export function nav(route: Route, lang: Lang, version: string): string {
       ${item('tools', I.terminal(), L('导入与交接', 'Import & handoff'))}
       ${item('settings', I.settings(), L('设置', 'Settings'))}
     </nav>
-    <div class="side-ft faint"><a class="nav-i" href="#/welcome">${I.sail(16)}${L("使用指南","Quick tour")}</a><br>${esc(L('本地处理 · 无 Ferry 服务器', 'Processed locally · No Ferry servers'))}<br>v${esc(version)}</div>
+    <div class="side-ft faint"><a class="nav-i" href="#/welcome">${I.logo(18)}${L("使用指南","Quick tour")}</a><br>${esc(L('本地处理 · 无 Ferry 服务器', 'Processed locally · No Ferry servers'))}<br>v${esc(version)}</div>
   </aside>`;
 }
 

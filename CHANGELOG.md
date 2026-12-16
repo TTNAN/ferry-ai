@@ -1,11 +1,14 @@
 # Changelog
 
-## 0.3.0-dev (preview)
+## 0.3.0
 
+- Website opens in Chinese at / (English moved to /en/; old /zh/ links redirect), popup images without a version number and no longer cut off at the bottom, no version wording in the features section.
+- Website: light theme first with a light/dark switch in the nav (remembered), separate light and dark popup images; lighter navy for dark; no version or store wording at the bottom or on the install page.
+- Extension: light theme by default everywhere (popup, workspace pages, settings and first run) until the theme is picked by hand; dark navy lightened; the real Ferry logo everywhere the drawn sail stood (sidebar, first run, empty states, popup), workspace pages restyled to match the popup, no version label in the popup header.
+- Fixed: a base button reset overrode component padding, so the first-run AI tiles hugged their icons and the Play demo button had no inner spacing.
 - Browse history, projects, memories and presets in the redesigned extension workspace.
 - Try an optional message shortcut and local Ollama summaries. Signed-in platform checks are pending.
 - Clear abandoned drafts and discard retry copies when history is disabled.
-- Browser packages use numeric version 0.2.90 with the label “0.3.0 Preview”, so the stable 0.3.0 can update them.
 - Website rebuilt on the design first previewed at ferry-preview.space.fast (dark, serif headlines, the real popup in the hero): working language switch on every screen size, Ferry icon as favicon, real download / GitHub / install links, a 0.3 preview section and an install page. The Deep Ocean WebGL site was dropped.
 
 ## 0.2.0 (unreleased, branch feat/ferry-next)

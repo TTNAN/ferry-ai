@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 DIST = os.path.join(ROOT, 'apps/website/dist')
 SHOTS = sys.argv[sys.argv.index('--shots') + 1] if '--shots' in sys.argv else '/tmp/site-shots'
 WIDTHS = [320, 375, 390, 430, 768, 1024, 1280, 1440, 1920, 2560]
-PAGES = ['/', '/zh/', '/install/', '/zh/install/', '/404.html']
+PAGES = ['/', '/en/', '/install/', '/en/install/', '/404.html']
 
 
 def serve():
@@ -42,7 +42,7 @@ OVERFLOW_JS = """() => {
 def og(page, base, lang):
     """Open Graph image: the real hero, rendered at 1200x630, committed under public/."""
     page.set_viewport_size({'width': 1200, 'height': 630})
-    page.goto(base + ('/zh/' if lang == 'zh' else '/'))
+    page.goto(base + ('/en/' if lang == 'en' else '/'))
     page.add_style_tag(content='nav{display:none}.hero{padding-top:70px}.hero .ctas,.hero .meta{display:none}')
     page.wait_for_timeout(500)
     page.screenshot(path=os.path.join(ROOT, f'apps/website/public/og-{lang}.png'))

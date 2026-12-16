@@ -30,32 +30,36 @@ const ICON = {
   chrome: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5h8.5M9 14l-4.3 7.4M15 14l4.3-7.4" stroke-width="1.6"/></svg>',
   arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
   down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
-  send: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0a0c0f" stroke-width="2.4" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
+  sun: '<svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  moon: '<svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+  send: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
 };
 
 interface Page { path: string; title: string; desc: string; body: string }
-const href = (lang: Lang, path: string) => (lang === 'zh' ? `/zh/${path}` : `/${path}`);
+// Chinese is the default language at /, English lives at /en/. Old /zh/ links redirect to /.
+const href = (lang: Lang, path: string) => (lang === 'en' ? `/en/${path}` : `/${path}`);
 
 function layout(lang: Lang, page: Page): string {
   const T = (zh: string, en: string) => (lang === 'zh' ? zh : en);
   const other: Lang = lang === 'zh' ? 'en' : 'zh';
   const home = href(lang, '');
   return `<!doctype html>
-<html lang="${lang === 'zh' ? 'zh-CN' : 'en'}">
+<html lang="${lang === 'zh' ? 'zh-CN' : 'en'}" data-theme="light">
 <head>
-${lang === 'en' && page.path === '' ? '<script>if(location.hash==="#zh")location.replace("/zh/")</script>\n' : ''}<meta charset="utf-8">
+<script>try{var t=localStorage.getItem("ferry-site-theme");if(t==="dark")document.documentElement.dataset.theme="dark"}catch(e){}document.documentElement.classList.add("js")</script>
+${lang === 'zh' && page.path === '' ? '<script>if(location.hash==="#en")location.replace("/en/")</script>\n' : ''}<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(page.title)}</title>
 <meta name="description" content="${esc(page.desc)}">
 <link rel="canonical" href="${SITE}${href(lang, page.path)}">
 <link rel="alternate" hreflang="en" href="${SITE}${href('en', page.path)}">
 <link rel="alternate" hreflang="zh-CN" href="${SITE}${href('zh', page.path)}">
-<link rel="alternate" hreflang="x-default" href="${SITE}${href('en', page.path)}">
+<link rel="alternate" hreflang="x-default" href="${SITE}${href('zh', page.path)}">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
 <link rel="apple-touch-icon" href="/icon-180.png">
-<meta name="theme-color" content="#07090c">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#f5f7fb">
+<meta name="color-scheme" content="light dark">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Ferry 渡">
 <meta property="og:title" content="${esc(page.title)}">
@@ -63,7 +67,7 @@ ${lang === 'en' && page.path === '' ? '<script>if(location.hash==="#zh")location
 <meta property="og:url" content="${SITE}${href(lang, page.path)}">
 <meta property="og:image" content="${SITE}/og-${lang}.png">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="preload" href="/img/home-dark-${lang}.webp" as="image" fetchpriority="high">
+<link rel="preload" href="/img/home-light-${lang}.webp" as="image" fetchpriority="high">
 <link rel="preload" href="/fonts/${lang === 'zh' ? 'serif-sc' : 'is-r'}.woff2" as="font" type="font/woff2" crossorigin>
 <style>${CSS}</style>
 </head>
@@ -72,12 +76,13 @@ ${lang === 'en' && page.path === '' ? '<script>if(location.hash==="#zh")location
 <nav aria-label="${T('主导航', 'Main')}"><div class="wrap">
   <a class="brand" href="${home}"><img src="/img/logo.png" alt="" width="30" height="30">Ferry <span class="du">渡</span></a>
   <div class="links"><a href="${home}#how">${T('怎么用', 'How it works')}</a><a href="${home}#platforms">${T('支持平台', 'Platforms')}</a><a href="${home}#privacy">${T('隐私', 'Privacy')}</a><a href="${href(lang, 'install/')}">${T('安装', 'Install')}</a></div>
-  <div class="right"><a class="lang" href="${href(other, page.path)}" hreflang="${other === 'zh' ? 'zh-CN' : 'en'}" lang="${other === 'zh' ? 'zh-CN' : 'en'}">${other === 'zh' ? '中文' : 'English'}</a><a class="btn ghost sm gh" href="${REPO}">GitHub</a><a class="btn solid sm" href="${DL('chrome')}">${T('添加到 Chrome', 'Add to Chrome')}</a></div>
+  <div class="right"><button class="theme" type="button" data-theme-toggle aria-label="${T('切换浅色/深色', 'Toggle light/dark')}" title="${T('切换浅色/深色', 'Light / dark')}">${ICON.sun}${ICON.moon}</button><a class="lang" href="${href(other, page.path)}" hreflang="${other === 'zh' ? 'zh-CN' : 'en'}" lang="${other === 'zh' ? 'zh-CN' : 'en'}">${other === 'zh' ? '中文' : 'English'}</a><a class="btn ghost sm gh" href="${REPO}">GitHub</a><a class="btn solid sm" href="${DL('chrome')}">${T('添加到 Chrome', 'Add to Chrome')}</a></div>
 </div></nav>
 <main id="main">
 ${page.body}
 </main>
 <footer><div class="wrap"><span>${T('Ferry 渡 · 与各 AI 平台无关联 · © 2026', 'Ferry 渡 · not affiliated with any AI platform · © 2026')}</span><span class="f"><a href="${REPO}">GitHub</a><a href="${href(lang, 'install/')}">${T('安装说明', 'Install guide')}</a><a href="${REPO}/blob/main/docs/store/PRIVACY_POLICY.md">${T('隐私说明', 'Privacy policy')}</a><a href="${REPO}/issues">${T('反馈', 'Feedback')}</a></span></div></footer>
+<script>document.querySelector('[data-theme-toggle]').addEventListener('click',function(){var d=document.documentElement,n=d.dataset.theme==='dark'?'light':'dark';d.dataset.theme=n;try{localStorage.setItem('ferry-site-theme',n)}catch(e){}})</script>
 </body>
 </html>
 `;
@@ -123,7 +128,7 @@ function home(lang: Lang): Page {
     </svg>
     <span class="tag tl" aria-hidden="true">${T('从', 'FROM')} · CHATGPT</span>
     <span class="tag tr" aria-hidden="true">${T('到', 'TO')} · CLAUDE</span>
-    <img class="popup" fetchpriority="high" src="/img/home-dark-${lang}.webp" width="360" height="600" alt="${T('Ferry 弹窗：当前对话、目标平台和“带到 Claude”按钮', 'The Ferry popup: the current chat, target platforms and the Take it to Claude button')}">
+    ${['light', 'dark'].map((th) => `<img class="popup th-${th}" ${th === 'light' ? 'fetchpriority="high"' : 'loading="lazy"'} src="/img/home-${th}-${lang}.webp" width="360" height="691" alt="${T('Ferry 弹窗：当前对话、目标平台和“带到 Claude”按钮', 'The Ferry popup: the current chat, target platforms and the Take it to Claude button')}">`).join('')}
   </div>
 </header>
 
@@ -134,7 +139,7 @@ function home(lang: Lang): Page {
     <p class="sub">${T('全部在你的浏览器里完成，用的是你自己的登录。', 'Everything runs in your browser, under your own login.')}</p>
     <ol class="steps">${steps}</ol>
   </div>
-  <img class="shot" src="/img/receipt-dark-${lang}.webp" width="360" height="560" loading="lazy" alt="${T('迁移回执：100% 已放入 Claude，逐项列出消息和附件', 'Transfer receipt: 100% placed in Claude, messages and files listed item by item')}">
+  ${['light', 'dark'].map((th) => `<img class="shot th-${th}" src="/img/receipt-${th}-${lang}.webp" width="360" height="559" loading="lazy" alt="${T('迁移回执：100% 已放入 Claude，逐项列出消息和附件', 'Transfer receipt: 100% placed in Claude, messages and files listed item by item')}">`).join('')}
 </div></section>
 
 <section><div class="wrap">
@@ -151,9 +156,9 @@ function home(lang: Lang): Page {
 </div></section>
 
 <section id="next"><div class="wrap">
-  <p class="eyebrow">${T('0.3 预览', '0.3 preview')}</p>
+  <p class="eyebrow">${T('还能做什么', 'What else')}</p>
   <h2 class="serif">${T('不止带走，<br><em>还能挑着带。</em>', 'More than a move.<br><em>Choose what goes.</em>')}</h2>
-  <p class="sub">${T(`下面这些在 0.3 预览版里，代码已在 <a href="${REPO}">GitHub</a>，正式发布后这里的下载会自动更新。`, `These are in the 0.3 preview. The code is on <a href="${REPO}">GitHub</a>; downloads here update once it is released.`)}</p>
+  <p class="sub">${T(`代码在 <a href="${REPO}">GitHub</a> 上，下载按钮会自动更新到最新正式版。`, `All of it is on <a href="${REPO}">GitHub</a>; the download buttons always point to the latest release.`)}</p>
   <ul class="nxs">${next}</ul>
 </div></section>
 
@@ -167,7 +172,7 @@ function home(lang: Lang): Page {
 <section class="end"><div class="wrap">
   <h2 class="serif">${T('你的对话，<br><em>值得被带走。</em>', 'Your conversation<br><em>deserves to travel.</em>')}</h2>
   <div class="ctas"><a class="btn solid" href="${DL('chrome')}">${ICON.chrome}${T('添加到 Chrome', 'Add to Chrome')}</a><a class="btn ghost" href="${DL('edge')}">Edge</a><a class="btn ghost" href="${DL('firefox')}">Firefox</a></div>
-  <p class="meta">${T(`免费 · GPL-3.0 开源 · 稳定版 ${REL.stable.tag} · 还没上架商店，下载后按<a href="${href(lang, 'install/')}">安装说明</a>加载`, `Free · open source under GPL-3.0 · stable ${REL.stable.tag} · not in the stores yet, load it with the <a href="${href(lang, 'install/')}">install guide</a>`)}</p>
+  <p class="meta">${T(`免费 · GPL-3.0 开源 · <a href="${href(lang, 'install/')}">安装说明</a>`, `Free · open source under GPL-3.0 · <a href="${href(lang, 'install/')}">Install guide</a>`)}</p>
 </div></section>`;
   return { path: '', title: T('Ferry 渡 · 把这段对话渡到另一个 AI', 'Ferry — Take this chat to another AI'), desc: T('开源浏览器插件：把 AI 对话连同消息、附件和分支带到另一个 AI，本地处理，你自己按发送。', 'Open-source browser extension that takes an AI conversation, with its messages, files and branches, to another AI. Local only; you press send.'), body };
 }
@@ -175,11 +180,11 @@ function home(lang: Lang): Page {
 function install(lang: Lang): Page {
   const T = (zh: string, en: string) => (lang === 'zh' ? zh : en);
   const card = (b: 'chrome' | 'edge' | 'firefox', title: string, steps: string[]) =>
-    `<li class="inst"><h3>${title}</h3><ol>${steps.map((s) => `<li>${s}</li>`).join('')}</ol><a class="btn solid sm" href="${DL(b)}">${ICON.down}${T('下载', 'Download')} ${esc(REL.stable.assets[b])}</a></li>`;
+    `<li class="inst"><h3>${title}</h3><ol>${steps.map((s) => `<li>${s}</li>`).join('')}</ol><a class="btn solid sm" href="${DL(b)}">${ICON.down}${T('下载', 'Download')} ${title}</a></li>`;
   const body = `<section class="page"><div class="wrap">
-  <p class="eyebrow">${T('安装', 'Install')} · ${esc(REL.stable.tag)}</p>
+  <p class="eyebrow">${T('安装', 'Install')}</p>
   <h2 class="serif">${T('一分钟，<br><em>装好就能渡。</em>', 'One minute,<br><em>then you are ready.</em>')}</h2>
-  <p class="sub">${T('Ferry 还没上架商店。下载对应浏览器的 zip，按下面几步加载。', 'Ferry is not in the stores yet. Download the zip for your browser and load it in a few steps.')}</p>
+  <p class="sub">${T('下载对应浏览器的 zip，按下面几步加载。', 'Download the zip for your browser and load it in a few steps.')}</p>
   <ul class="insts">
     ${card('chrome', 'Chrome', [T('下载并解压 zip。', 'Download and unzip.'), T('打开 <code>chrome://extensions</code>，打开右上角“开发者模式”。', 'Open <code>chrome://extensions</code> and turn on Developer mode.'), T('点“加载已解压的扩展程序”，选择解压出的文件夹。', 'Click “Load unpacked” and choose the unzipped folder.')])}
     ${card('edge', 'Edge', [T('下载并解压 zip。', 'Download and unzip.'), T('打开 <code>edge://extensions</code>，打开“开发人员模式”。', 'Open <code>edge://extensions</code> and turn on Developer mode.'), T('点“加载解压缩的扩展”，选择解压出的文件夹。', 'Click “Load unpacked” and choose the unzipped folder.')])}
@@ -191,7 +196,7 @@ function install(lang: Lang): Page {
 }
 
 function notFound(): string {
-  const body = `<section class="page end"><div class="wrap"><h2 class="serif">404 · <em>${'这页渡丢了。'}</em></h2><p class="sub c">This page drifted away.</p><div class="ctas"><a class="btn solid" href="/">Ferry home</a><a class="btn ghost" href="/zh/">中文首页</a></div></div></section>`;
+  const body = `<section class="page end"><div class="wrap"><h2 class="serif">404 · <em>${'这页渡丢了。'}</em></h2><p class="sub c">This page drifted away.</p><div class="ctas"><a class="btn solid" href="/">回到首页</a><a class="btn ghost" href="/en/">English</a></div></div></section>`;
   return layout('en', { path: '', title: 'Ferry · 404', desc: 'Page not found.', body }).replace('<link rel="canonical"', '<meta name="robots" content="noindex">\n<link rel="canonical"');
 }
 
@@ -203,9 +208,11 @@ function write(file: string, content: string) {
 rmSync(DIST, { recursive: true, force: true });
 cpSync(join(ROOT, 'public'), DIST, { recursive: true });
 for (const lang of ['en', 'zh'] as Lang[]) {
-  for (const page of [home(lang), install(lang)]) write(join(DIST, lang === 'zh' ? 'zh' : '', page.path, 'index.html'), layout(lang, page));
+  for (const page of [home(lang), install(lang)]) write(join(DIST, lang === 'en' ? 'en' : '', page.path, 'index.html'), layout(lang, page));
 }
 write(join(DIST, '404.html'), notFound());
+// Old Chinese URLs (/zh/, /zh/install/) now live at the root.
+for (const p of ['', 'install/']) write(join(DIST, 'zh', p, 'index.html'), `<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><link rel="canonical" href="${SITE}/${p}"><meta http-equiv="refresh" content="0;url=/${p}"><script>location.replace('/${p}'+location.hash)</script><a href="/${p}">Ferry 渡</a>`);
 write(join(DIST, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`);
-write(join(DIST, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['', 'install/'].flatMap((p) => [`/${p}`, `/zh/${p}`]).map((u) => `<url><loc>${SITE}${u}</loc></url>`).join('')}</urlset>\n`);
+write(join(DIST, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['', 'install/'].flatMap((p) => [`/${p}`, `/en/${p}`]).map((u) => `<url><loc>${SITE}${u}</loc></url>`).join('')}</urlset>\n`);
 console.log('website: 4 pages + 404 ->', DIST);

@@ -1,6 +1,6 @@
 /** Layout for the extension pages (history, projects, settings…). */
 export const APP_CSS = `
-body{background:#070d1c}
+body{background:var(--bg,#f6f7fb)}
 .ferry.app{background:var(--wash);background-color:var(--bg);background-attachment:fixed;min-height:100vh}
 .app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
 .side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:18px;padding:20px 14px;border-right:1px solid var(--line);background:color-mix(in srgb,var(--bg2) 55%,transparent)}
@@ -149,4 +149,31 @@ mark{background:color-mix(in srgb,var(--acc) 28%,transparent);color:inherit;bord
 .hr+.hr{border-top:1px solid var(--line)}.hr-main{gap:14px}.hr-t{font-size:14px}.hr-m{margin-top:4px}
 @media(max-width:900px){.nav-group{display:none}.side{padding:14px;gap:10px}.nav-i{font-size:13px;gap:6px;padding:8px}.main{padding:22px 16px}.ph h1{font-size:25px}.hr-acts{opacity:1}}
 @media(max-width:640px){.app .first-steps,.launchpad{grid-template-columns:1fr;gap:16px}.first-steps{text-align:center}.illustration svg{width:150px}.launchpad a{grid-template-columns:22px 1fr;align-items:center;padding:16px}.launchpad span{grid-column:2}.launchpad .ic{margin:0}.hr{grid-template-columns:auto auto minmax(0,1fr);padding:10px}.hr-acts{grid-column:3}.row2{grid-template-columns:1fr}.panel{padding:15px}.ph{margin-bottom:16px}}
+
+/* One look with the popup: the same navy wash, glass panels, gradient accent and the real Ferry logo. */
+.ferry.app,.welcome-app{background:var(--wash)!important;background-color:var(--bg)!important;background-attachment:fixed!important}
+.side{background:color-mix(in srgb,var(--bg) 70%,transparent);backdrop-filter:blur(10px)}
+.side-brand{gap:10px}.side-brand .ferry-logo{box-shadow:0 4px 12px -4px rgba(0,0,0,.45)}
+.side-brand .zh{font-size:18px}
+.side-ft .nav-i .ferry-logo{border-radius:5px!important}
+.nav-i.on{background:linear-gradient(110deg,color-mix(in srgb,var(--acc) 16%,transparent),color-mix(in srgb,var(--acc2) 10%,transparent));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 22%,transparent)}
+.panel,.pc,.launchpad a,.hits,.cm{background:var(--panel);border:1px solid var(--line);box-shadow:none}
+.panel{border-radius:16px}
+.app .launch,.app .ph-acts [data-act$="-new"],.ferry .btn.primary{background:linear-gradient(110deg,var(--acc),var(--acc2));color:var(--onacc);box-shadow:var(--glow)}
+.app .launch:hover,.app .ph-acts [data-act$="-new"]:hover{background:linear-gradient(110deg,var(--acc),var(--acc2));filter:brightness(1.06)}
+.app .first-steps{background:linear-gradient(115deg,color-mix(in srgb,var(--acc) 10%,transparent),transparent 70%),var(--panel)}
+.illustration img{display:block;width:100%;max-width:200px;height:auto;margin:auto;border-radius:22%;box-shadow:0 24px 50px -20px rgba(0,0,0,.6),0 0 60px -10px color-mix(in srgb,var(--acc2) 35%,transparent)}
+.ferry select,.input,.ferry textarea{background:var(--panel2)}
+/* first run */
+.wl-card{background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(12px);padding:32px 30px}
+.wl-sail{width:max-content;margin-bottom:6px}.wl-sail .ferry-logo{box-shadow:0 12px 28px -12px rgba(0,0,0,.6)}
+.wl-grid{gap:10px}
+.wl-pf{padding:14px 6px 12px;gap:8px;border:1px solid var(--line);background:var(--panel);box-shadow:none;color:var(--tx2);font-weight:500;line-height:1.3}
+.wl-pf:hover{border-color:var(--line2);background:var(--panel2)}
+.wl-pf.on{color:var(--tx);font-weight:600;border:1px solid transparent;background:linear-gradient(var(--bg2),var(--bg2)) padding-box,linear-gradient(135deg,var(--acc),var(--acc2)) border-box;box-shadow:0 8px 20px -10px color-mix(in srgb,var(--acc) 70%,transparent)}
+.wl-pf .logo{border-radius:8px}
+.wl-demo .btn{height:38px;padding:0 22px;border-radius:10px;border:1px solid var(--line2);background:var(--panel);box-shadow:none;white-space:nowrap;margin-top:4px}
+.wl-demo .btn:hover{background:var(--panel2)}
+.wl-acts .btn.primary{height:44px;padding:0 26px}
+.wl-acts .btn.ghost,.wl-acts .link{color:var(--tx2)}
 `;

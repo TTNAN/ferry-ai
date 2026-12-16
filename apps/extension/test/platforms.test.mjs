@@ -47,7 +47,8 @@ test('timeAgo in both languages', () => {
 });
 
 test('theme cycles auto → dark → light', () => {
-  assert.equal(themeFrom(undefined), 'auto');
+  assert.equal(themeFrom(undefined), 'light');
+  assert.equal(themeFrom('auto'), 'auto');
   assert.equal(nextTheme('auto'), 'dark');
   assert.equal(nextTheme('light'), 'auto');
 });
