@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner-zh.png" alt="Ferry 渡:AI 可以换,思路不用断" width="100%">
+  <img src="docs/images/banner-zh.png" alt="Ferry 渡：把这段对话渡到另一个 AI" width="100%">
 </p>
 
 <p align="center">
@@ -13,15 +13,15 @@
 
 # Ferry 渡
 
-**AI 可以换，思路不用断。**
+**把这段对话，渡到另一个 AI。**
 
-> 这是 0.3.0-dev 预览分支。官网当前下载的是稳定版 v0.1.0。八个平台的登录态实测仍待完成，附件能否交付请查看回执。
+> 当前代码是 **0.3 预览版**（扩展里显示 0.3.0 Preview）。Releases 里的稳定版仍是 v0.1.0。八个平台的真实账号实测还在进行，附件是否送到以回执为准。
 
 把正在进行的对话带到另一个 AI：保留消息、附件和上下文，接着刚才的思路继续。Ferry 是一个开源浏览器扩展，支持 ChatGPT、Claude、Gemini、DeepSeek、Kimi、豆包、元宝、Grok 等平台。
 
-本地处理 · 无 Ferry 服务器 · 不自动发送。
+本地处理 · 无 Ferry 服务器 · 不自动发送 · 官网 [ferry.lovie.me](https://ferry.lovie.me/)
 
-<p align="center"><img src="docs/images/preview.webp" alt="Ferry 弹窗" width="100%"></p>
+<p align="center"><img src="docs/images/preview.webp" alt="Ferry 弹窗：选择目标、迁移进度、回执" width="100%"></p>
 
 ## 它能做什么
 
@@ -33,6 +33,8 @@
 - **选择性迁移与隐私检查**：按轮数、范围或逐条挑选消息，只要你的或只要 AI 的，包含或排除附件和分支。可以先在本地扫描 API Key、令牌、私钥、数据库连接、邮箱、手机号等，脱敏只作用于这次迁移的副本。
 - **历史、项目、记忆、预设**：IndexedDB 本地存储（相同附件只存一份），全文搜索和筛选；项目空间把不同平台的对话归在一起并生成项目上下文；记忆组合作为新 AI 的开场上下文；常用迁移方式存成预设。
 - **导出与阅读器**：完整 / 精简 zip、Markdown、JSON、TXT、HTML（可打印为 PDF）；存档阅读器安全打开 .aictx 文件。
+- **从某一条开始带走**：消息旁的帆船按钮可以从那一条开始迁移，或只带走一条（可在设置里关闭，位置取决于平台页面结构）。
+- **本地摘要（可选）**：连接你电脑上的 Ollama，为存档生成交接摘要；默认关闭，Ferry 只连本机地址。
 - **导入与编程交接**：导入 ChatGPT、Claude 官方数据导出和 Open WebUI 导出；为 Claude Code、Codex、Cursor 生成 HANDOFF.md。
 
 ## 安装
@@ -75,7 +77,7 @@ Ferry 还没有上架商店。到 [Releases](https://github.com/TTNAN/ferry-ai/r
 - “目标页已显示”只说明页面显示了附件且没报错，不代表 AI 读懂了。
 - 上传结果靠观察页面判断（附件卡片、报错提示），各网站样式不同，可能显示为“待确认”。
 - 平台改版可能让适配器失效；Firefox 读不到没有直链的文件卡片。
-- 在设置里连接本机 Ollama 后，可在历史详情生成摘要。默认关闭，使用前请核对结果。消息旁的帆船按钮可在设置里关闭，实际位置取决于平台页面结构。
+- 本地摘要可能遗漏细节，使用前请核对；消息旁的帆船按钮在真实网站上的位置还没逐一验证。
 
 ## 故障排除
 

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner-en.png" alt="Ferry: Switch AI. Keep your context." width="100%">
+  <img src="docs/images/banner-en.png" alt="Ferry: Take this chat to another AI" width="100%">
 </p>
 
 <p align="center">
@@ -13,15 +13,15 @@
 
 # Ferry
 
-**Switch AI. Keep your context.**
+**Take this chat to another AI.**
 
-> This branch previews 0.3.0-dev. The website currently offers stable v0.1.0. Signed-in testing is pending across all eight platforms. Check the receipt for attachment status.
+> The code here is the **0.3 preview** (the extension shows 0.3.0 Preview). The stable download in Releases is still v0.1.0. Signed-in testing on all eight platforms is in progress; the receipt is the source of truth for attachments.
 
 Take an ongoing conversation to another AI with its messages, files and context, and continue where you left off. Ferry is an open-source browser extension for ChatGPT, Claude, Gemini, DeepSeek, Kimi, Doubao, Yuanbao and Grok.
 
-Processed locally. No Ferry servers. You control sending.
+Processed locally · No Ferry servers · You press send · Website [ferry.lovie.me](https://ferry.lovie.me/)
 
-<p align="center"><img src="docs/images/preview.webp" alt="The Ferry popup" width="100%"></p>
+<p align="center"><img src="docs/images/preview.webp" alt="The Ferry popup: pick a target, progress, receipt" width="100%"></p>
 
 ## What it does
 
@@ -33,6 +33,8 @@ Processed locally. No Ferry servers. You control sending.
 - **Selective transfer and privacy check**: pick turns, a range or single messages, only yours or only replies, with or without files and branches. Optionally scan locally for API keys, tokens, private keys, database URLs, emails and phone numbers; redaction applies only to the transfer copy.
 - **History, projects, memory, presets**: IndexedDB storage (identical files stored once), full-text search and filters; projects group chats across platforms and write a project brief; memory sets become opening context; save your usual transfers as presets.
 - **Export and viewer**: full / lite zip, Markdown, JSON, TXT, HTML (print to PDF); a safe .aictx archive viewer.
+- **Start from any message**: the sail next to a message transfers from that point, or just that message (can be turned off in Settings; placement depends on the site layout).
+- **Local summary (optional)**: connect Ollama on your computer to write a handoff summary of an archive. Off by default; Ferry only talks to the local address.
 - **Import and coding handoff**: import ChatGPT and Claude account exports and Open WebUI exports; write a HANDOFF.md for Claude Code, Codex or Cursor.
 
 ## Install
@@ -73,7 +75,7 @@ Generated from `apps/extension/lib/platforms.ts`, the same data the extension an
 - "Shown on page" means the page shows the file without an error, not that the AI read it.
 - Upload results are judged by watching the page (file chips, error messages); site layouts differ, so some results show as pending.
 - Site redesigns can break adapters; Firefox cannot read file cards that have no direct link.
-- Connect local Ollama in Settings to summarize a saved chat. This is off by default. Check the result before use. The optional message shortcut depends on the site layout.
+- A local summary can miss details, so check it before use. The message sail’s placement has not been checked on every live site yet.
 
 ## Troubleshooting
 

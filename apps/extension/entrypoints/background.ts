@@ -132,8 +132,7 @@ export default defineBackground(() => {
   browser.runtime.onStartup?.addListener(async () => {
     await writeSettings(kv, { sessionStart: Date.now() });
     void buildMenus();
-    await boot();
-    await enforceRetention();
+    await boot(); // boot() already applies retention for the new session
   });
   browser.storage.onChanged.addListener((changes) => {
     if ('ferrySettings' in changes) void buildMenus();

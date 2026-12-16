@@ -8,6 +8,10 @@ When you choose a target, Ferry places content into the site's composer. **The s
 
 Optional summaries are disabled by default. Testing the connection queries a local Ollama endpoint for models. Requesting a summary sends conversation text to that service. Choose a local model and check the service configuration for any forwarding. You can disable summaries and the message shortcut in settings.
 
+Uninstalling Ferry removes the data it stored in this browser.
+
+Contact: open an issue at https://github.com/TTNAN/ferry-ai/issues.
+
 ## 中文
 
 Ferry 无需注册，没有分析统计，也没有 Ferry 运营的上传服务器。扩展可在支持的网站上定位消息以显示快捷按钮。开始读取后，扩展可通过页面和来源网站的服务获取对话、分支、原始响应及附件。导入的存档也可能包含个人信息。
@@ -17,3 +21,7 @@ Ferry 无需注册，没有分析统计，也没有 Ferry 运营的上传服务�
 选择目标后，Ferry 将内容放入输入框。**即使你还没点发送，目标网站也可能立即上传附件或同步草稿。** Ferry 不会点击发送。请在迁移前检查内容和目标网站的数据政策。回执只反映页面可观察到的状态，无法证明模型已读取附件。
 
 本地摘要默认关闭。测试连接会向本机 Ollama 查询模型列表，生成摘要时会向该服务提交对话文本。请选用本地模型并检查服务是否转发数据。摘要和消息快捷按钮均可在设置中关闭。
+
+卸载 Ferry 会删除它保存在本浏览器中的数据。
+
+联系：请在 https://github.com/TTNAN/ferry-ai/issues 提 issue。

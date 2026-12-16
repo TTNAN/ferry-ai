@@ -25,7 +25,7 @@ document.head.appendChild(style);
 
 let lang: Lang = 'en';
 let settings: Settings;
-const version = browser.runtime.getManifest().version;
+const version = ((browser.runtime.getManifest() as { version_name?: string }).version_name ?? browser.runtime.getManifest().version);
 let L = tx('en');
 
 /** Per-route working state, reset when the route changes. */
@@ -162,11 +162,11 @@ function firstSteps(kind: 'history' | 'projects' | 'memory' | 'presets') {
   const [title, detail, label, action] = entries[kind];
   return `<section class="first-steps">
     <div class="illustration" aria-hidden="true">
-      <svg viewBox="0 0 260 160" fill="none"><circle cx="155" cy="72" r="53" fill="#ff7546"/>
-      <path d="M126 14L69 107H126Z" fill="currentColor"/><path d="M131 33V106L176 96Z" fill="var(--tx2)"/>
-      <path d="M52 110Q122 122 190 103L173 124H67Z" fill="var(--tx)"/>
+      <svg viewBox="0 0 260 160" fill="none"><circle cx="155" cy="72" r="53" style="fill:var(--acc);opacity:.85"/>
+      <path d="M126 14L69 107H126Z" fill="currentColor"/><path d="M131 33V106L176 96Z" style="fill:var(--tx2)"/>
+      <path d="M52 110Q122 122 190 103L173 124H67Z" style="fill:var(--tx)"/>
       <path d="M10 129q26 -5 53 0t51 0 53 0 51 0M41 138q27 -5 54 0t54 0 55 0M74 148h75" stroke="currentColor" stroke-width="2"/>
-      <path d="M23 55l11 5 9 -8M50 37l10 4 9 -7" stroke="var(--tx)" stroke-width="2"/></svg>
+      <path d="M23 55l11 5 9 -8M50 37l10 4 9 -7" style="stroke:var(--tx)" stroke-width="2"/></svg>
     </div>
     <div><h2>${title}</h2><p>${detail}</p>
     ${action ? `<button class="btn launch" data-act="${action}">${label}${I.arrow()}</button>` : `<a class="btn launch" href="#/viewer">${label}${I.arrow()}</a>`}
@@ -278,6 +278,11 @@ async function renderTransfer(q: URLSearchParams): Promise<string> {
     }
   }
   const rec = await store.record(ui.recordId ?? '');
+  // A temporary draft is removed when you leave this page; coming back (e.g. with Back) reads the chat again.
+  if (!rec && String(ui.recordId ?? '').startsWith('draft/') && q.get('tab')) {
+    ui.recordId = null; ui.conv = undefined; ui.capturing = false; ui.spec = undefined;
+    return renderTransfer(q);
+  }
   const conv: Conversation | undefined = ui.conv ?? (rec ? await store.load(rec.id) : undefined);
   if (!rec || !conv) return `<div class="empty">${I.alert(28)}<p>${esc(L('找不到这段对话。回到 AI 页面重新打开 Ferry。', 'Could not find this chat. Go back to the AI page and open Ferry again.'))}</p></div>`;
   ui.conv = conv;

@@ -20,7 +20,7 @@ style.textContent = POPUP_CSS + ROUTE_CSS;
 document.head.appendChild(style);
 
 const state: PopupState = {
-  lang: 'en', theme: 'auto', version: browser.runtime.getManifest().version, view: 'home',
+  lang: 'en', theme: 'auto', version: ((browser.runtime.getManifest() as { version_name?: string }).version_name ?? browser.runtime.getManifest().version), view: 'home',
   page: null, pageRecord: null, current: null, targets: [], target: 'claude', pinned: [], expanded: false,
   busy: null, job: null, receipt: null, recent: [], toast: null, menu: null, error: null, length: null,
   firstRun: false, shortcut: null, now: Date.now(),
