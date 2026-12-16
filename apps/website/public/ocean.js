@@ -31,6 +31,14 @@
     chatgpt: [-3.2, -7.5], claude: [3.4, -9.0], gemini: [-1.2, -15.0], deepseek: [6.8, -17.5],
     kimi: [-8.5, -20.0], grok: [11.0, -26.0], doubao: [-13.5, -27.5], yuanbao: [2.5, -31.0]
   };
+  // Portrait phones: the same harbours pulled closer together and nearer the camera, so the voyage
+  // sits large in the lower part of the screen under the headline instead of shrinking to the horizon.
+  var HARBOURS_WIDE = JSON.parse(JSON.stringify(HARBOURS));
+  var HARBOURS_TALL = {
+    chatgpt: [-1.05, -5.2], claude: [1.0, -6.4], gemini: [-0.3, -9.5], deepseek: [1.9, -11.5],
+    kimi: [-3.2, -13.0], grok: [4.4, -17.0], doubao: [-5.5, -18.5], yuanbao: [0.8, -21.0]
+  };
+  var layout = 'wide';
   var IDS = Object.keys(HARBOURS);
   var WAVES = [ // direction(x,z), wavelength-ish k, speed w, amplitude
     [0.95, 0.31, 0.62, 0.92, 0.055], [-0.42, 0.91, 1.04, 1.21, 0.032], [0.71, -0.70, 1.73, 1.58, 0.018],
@@ -76,7 +84,7 @@
       ' vec3 c=mix(hz,top,pow(y,.42));',
       ' float g=exp(-abs(rd.x-.18)*2.2)*exp(-y*9.);',
       ' c+=g*mix(mix(vec3(.05,.16,.2),vec3(.95,.72,.45),uDawn),vec3(1.,.86,.62),uLight)*(.35+.65*max(uDawn,uLight));',
-      ' vec3 md=normalize(vec3(.62,.13,-1.));float mm=max(dot(rd,md),0.);c+=vec3(.8,.88,.92)*smoothstep(.99994,.99997,mm)*(1.-uLight)*(1.-uDawn);',
+      ' vec3 md=normalize(vec3(.62,.13,-1.));float mm=max(dot(rd,md),0.);c+=vec3(.8,.88,.92)*smoothstep(.999965,.99999,mm)*1.6*(1.-uLight)*(1.-uDawn);',
       ' c+=vec3(.2,.32,.38)*pow(mm,60.)*.10*(1.-uLight);',
       ' return c;}',
       'void main(){',
@@ -198,10 +206,14 @@
     var w = [], a = [];
     WAVES.forEach(function (x) { w.push(x[0], x[1], x[2], x[3]); a.push(x[4]); });
     gl.uniform4fv(U.uW, new Float32Array(w)); gl.uniform1fv(U.uWA, new Float32Array(a));
-    var hp = []; IDS.forEach(function (id) { hp.push(HARBOURS[id][0], HARBOURS[id][1]); });
-    gl.uniform2fv(U.uHar, new Float32Array(hp));
+    uploadHarbours();
     gl.uniform1f(U.uSeed, Math.random());
     resize();
+  }
+  function uploadHarbours() {
+    if (!gl) return;
+    var hp = []; IDS.forEach(function (id) { hp.push(HARBOURS[id][0], HARBOURS[id][1]); });
+    gl.uniform2fv(U.uHar, new Float32Array(hp));
   }
   var W = 0, H = 0;
   function resize() {
@@ -237,8 +249,14 @@
   function step(now, dt) {
     // scroll story: from night departure to a dawn arrival; the camera lifts as the chart opens up
     var s = state.scroll, wide = W / Math.max(1, H) > 1.15;
+    if ((wide ? 'wide' : 'tall') !== layout) {
+      layout = wide ? 'wide' : 'tall';
+      var src = wide ? HARBOURS_WIDE : HARBOURS_TALL;
+      IDS.forEach(function (id) { HARBOURS[id] = src[id]; });
+      uploadHarbours();
+    }
     // Wide screens: the voyage sits to the right of the headline. Tall screens: below it.
-    var bx = wide ? -3.0 * Math.min(1.4, W / H / 1.6) : 0.1, bh = wide ? 1.7 : 3.6, bp = wide ? 0.12 : 0.04, bz = wide ? 0 : 10.5;
+    var bx = wide ? -3.0 * Math.min(1.4, W / H / 1.6) : 0.1, bh = wide ? 1.7 : 1.35, bp = wide ? 0.12 : -0.03, bz = 0;
     cam.x = bx * (1 - Math.min(1, s * 1.6));
     cam.h = bh + Math.max(0, s - 0.55) * 5.5;
     cam.pitch = bp + Math.max(0, s - 0.55) * 0.55;
@@ -285,7 +303,7 @@
     var bp = project(p[0], hc, p[1]);
     var turn = Math.abs(state.u - 0.5) < 0.45 ? 0 : 0;
     if (boatEl && bp) {
-      var sc = Math.max(0.4, Math.min(2.2, 8.5 / bp.depth));
+      var sc = layout === 'tall' ? Math.max(0.35, Math.min(1.05, 5.2 / bp.depth)) : Math.max(0.4, Math.min(2.2, 8.5 / bp.depth));
       var right = project(p[0] + hd[0], hc, p[1] + hd[1]);
       var flip = right && right.x < bp.x ? -1 : 1;
       var roll = Math.atan2(hp - hq, 0.3) * 57 * 1.6 + turn;
@@ -302,7 +320,10 @@
       // Keep a harbour's label on screen on narrow phones (it may sit a few pixels off its light).
       var qx = Math.max(42, Math.min(W - 42, q.x));
       el.style.transform = 'translate3d(' + qx.toFixed(1) + 'px,' + q.y.toFixed(1) + 'px,0) scale(' + s.toFixed(3) + ')';
-      el.style.opacity = '';
+      // On phones only the current pair and the nearest harbours show; the rest would crowd the headline.
+      var id = el.dataset.harbour, busy = id === state.from || id === state.to;
+      el.style.opacity = layout === 'tall' && !busy && q.depth > 10.5 ? '0' : '';
+      el.style.pointerEvents = el.style.opacity === '0' ? 'none' : '';
       el.style.zIndex = String(100 - Math.round(q.depth));
     });
   }

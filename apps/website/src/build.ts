@@ -40,10 +40,10 @@ function layout(lang: Lang, page: Page): string {
   const navItem = (key: string, path: string, label: string) => `<a href="${href(lang, path)}"${page.nav === key ? ' aria-current="page"' : ''}>${esc(label)}</a>`;
   const navLinks = [
     navItem('features', '#features', T('功能', 'Features')),
-    navItem('platforms', 'platforms/', T('支持平台', 'Platforms')),
-    navItem('privacy', 'privacy/', T('隐私', 'Privacy')),
-    navItem('docs', 'docs/', T('使用文档', 'Docs')),
-    navItem('changelog', 'changelog/', T('更新日志', 'Changelog')),
+    navItem('how', '#demo', T('如何迁移', 'How it works')),
+    navItem('platforms', '#platforms', T('支持平台', 'Platforms')),
+    navItem('privacy', '#privacy', T('隐私', 'Privacy')),
+    navItem('docs', 'docs/', T('文档', 'Docs')),
   ].join('');
   return `<!doctype html>
 <html lang="${lang === 'zh' ? 'zh-CN' : 'en'}">
@@ -77,7 +77,7 @@ function layout(lang: Lang, page: Page): string {
 <link rel="stylesheet" href="/site.css">
 <script src="/early.js"></script>
 <script src="/site.js" defer></script>
-${page.path === '' ? '<script src="/ocean.js" defer></script>' : ''}
+${page.path === '' ? '<script src="/ocean.js" defer></script><script src="/demo.js" defer></script><script src="/scenes.js" defer></script>' : ''}
 </head>
 <body${page.path === '' ? ' class="home"' : ''}>
 <a class="skip" href="#main">${esc(T('跳到正文', 'Skip to content'))}</a>
@@ -136,44 +136,84 @@ function routeSvg(cls = '') {
 function demo(lang: Lang) {
   const T = (zh: string, en: string) => (lang === 'zh' ? zh : en);
   const chat = lang === 'zh'
-    ? [['u', '帮我把落地页的文案改得更有温度'], ['a', '可以。先说三个方向：讲用户的一天、讲一个具体问题、讲你们为什么做这件事。'], ['u', '第二个。附上我们的定价表。'], ['a', '好的，我把定价表里最常被问的三项写进了 FAQ 草稿……']]
-    : [['u', 'Make our landing page copy feel warmer'], ['a', 'Sure. Three directions: a day in the user\'s life, one concrete problem, or why you built it.'], ['u', 'The second one. Here is our pricing sheet.'], ['a', 'Got it. I worked the three most-asked pricing questions into an FAQ draft…']];
-  const opt = (id: string, sel: string) => PLATFORMS.filter((p) => ['chatgpt', 'claude', 'gemini', 'deepseek', 'kimi'].includes(p.id)).map((p) => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(p.name[lang])}</option>`).join('');
-  return `<section class="demo" id="demo" aria-labelledby="demo-h">
+    ? [['u', '帮我把落地页的文案改得更有温度'], ['a', '可以。先说三个方向：讲用户的一天、讲一个具体问题、讲你们为什么做这件事。'], ['u', '第二个。附上定价表和 logo。'], ['a', '好的，我把定价表里最常被问的三项写进了 FAQ 草稿……']]
+    : [['u', 'Make our landing page copy feel warmer'], ['a', 'Sure. Three directions: a day in the user\'s life, one concrete problem, or why you built it.'], ['u', 'The second one. Here are the pricing sheet and logo.'], ['a', 'Got it. I worked the three most-asked pricing questions into an FAQ draft…']];
+  // Five scenarios, all sample data: the demo never reads the visitor's chats or calls any AI.
+  const modes = [
+    { id: 'full', label: T('完整迁移', 'Complete'), src: 'chatgpt', dst: 'claude', msgs: 4, earlier: 0, files: [['pricing-2026.pdf', 'ok'], ['logo.png', 'ok']], format: 'zip', placed: ['conversation.aictx.zip'],
+      chip: ['ok', T('已放入 · 等你发送', 'Placed · waiting for you')], head: T('已准备好在 {dst} 中继续', 'Ready to continue in {dst}'),
+      lines: [T('4 条消息', '4 messages'), T('2 个附件', '2 files'), T('所有选中内容已放入目标页面', 'Everything you picked is on the target page')], note: T('等待你检查并发送。', 'Review it and press send yourself.') },
+    { id: 'missing', label: T('一个附件未交付', 'One file missing'), src: 'gemini', dst: 'claude', msgs: 4, earlier: 0, files: [['pricing-2026.pdf', 'ok'], ['report.csv', 'bad']], format: 'zip', placed: ['conversation.aictx.zip'],
+      chip: ['warn', T('1 个附件需要手动补充', '1 file needs adding by hand')], head: T('4 条消息已放入 {dst}', '4 messages placed in {dst}'),
+      lines: [T('4 条消息', '4 messages'), T('1 个附件已放入', '1 file placed'), T('report.csv 没带上：平台的代码沙盒已删除这个文件', 'report.csv did not make it: the platform\'s code sandbox deleted it')], note: T('引导语里写明了缺少的文件名，目标 AI 不会误以为它存在。', 'The prompt names the missing file, so the target AI does not assume it has it.') },
+    { id: 'long', label: T('长对话精简', 'Long chat, compacted'), src: 'chatgpt', dst: 'deepseek', msgs: 128, earlier: 124, files: [['spec-v3.md', 'ok']], format: 'zip', placed: ['conversation.aictx.zip'],
+      chip: ['info', T('本地精简 · 约 48k → 12k tokens', 'Compacted locally · ~48k → 12k tokens')], head: T('精简版已放入 {dst}', 'Compacted copy placed in {dst}'),
+      lines: [T('最近 40 轮原文保留', 'Last 40 turns kept word for word'), T('更早的 88 条按规则精简（去重、压缩空白，代码原样保留）', 'Older 88 messages compacted by rules (repeats and whitespace trimmed, code untouched)'), T('完整原文仍在本地存档里', 'The full original stays in your local archive')], note: T('精简可能丢失细节；需要时可以改成分段迁移。', 'Compacting can lose detail; you can send it in parts instead.') },
+    { id: 'zip', label: T('拒收 ZIP 改用 Markdown', 'ZIP refused → Markdown'), src: 'claude', dst: 'kimi', msgs: 4, earlier: 0, files: [['pricing-2026.pdf', 'ok'], ['logo.png', 'ok']], format: 'md', placed: ['transcript.md', 'pricing-2026.pdf', 'logo.png'],
+      chip: ['info', T('格式已转换：ZIP → Markdown', 'Format changed: ZIP → Markdown')], head: T('已准备好在 {dst} 中继续', 'Ready to continue in {dst}'),
+      lines: [T('{dst} 不接受 .zip，改为 Markdown 对话记录', '{dst} does not accept .zip, so a Markdown transcript went instead'), T('2 个附件单独放入', '2 files placed alongside'), T('4 条消息', '4 messages')], note: T('回执记录了每一次尝试和原因。', 'The receipt records each attempt and why.') },
+    { id: 'text', label: T('纯文本降级', 'Text only'), src: 'deepseek', dst: 'grok', msgs: 4, earlier: 0, files: [['pricing-2026.pdf', 'bad'], ['logo.png', 'bad']], format: 'paste', placed: [],
+      chip: ['warn', T('目标页面不能上传：只放入了文字', 'The target cannot take files: text only')], head: T('4 条消息以文字放入 {dst}', '4 messages placed in {dst} as text'),
+      lines: [T('对话全文贴进输入框', 'The whole chat is in the message box'), T('2 个附件没有放入', '2 files were not placed'), T('可以在回执里下载缺失的附件，手动补上', 'Download the missing files from the receipt and add them yourself')], note: T('不会把“页面上显示了”说成“AI 已经读懂了”。', '"Shown on the page" is never reported as "the AI has read it".') },
+  ];
+  const name = (id: string) => PLATFORMS.find((p) => p.id === id)!.name[lang];
+  const m0 = modes[0];
+  const fileRow = ([n, st]: string[]) => `<div class="file" data-file="${esc(n)}">${I.file(14)}<span>${esc(n)}</span><i class="fs ${st}"></i></div>`;
+  const payload = { modes, names: Object.fromEntries(PLATFORMS.map((p) => [p.id, p.name[lang]])), chat, t: {
+    read: T('读取 {n} 条消息', 'Read {n} messages'), pack: T('打包 {n} 个附件', 'Pack {n} files'), sail: T('航行到 {dst}', 'Sail to {dst}'), place: T('放入输入框', 'Place in the message box'), check: T('回执', 'Receipt'),
+    earlier: T('还有 {n} 条更早的消息', '{n} earlier messages'), prompt: T('附件是我和 {src} 的对话存档（{n} 条消息）。请把它当作参考材料，从最后一条消息继续。', 'The attached file is my chat with {src} ({n} messages). Treat it as reference and continue from its last message.'),
+    promptText: T('以下是我和 {src} 的对话记录（{n} 条消息），请从最后一条继续：', 'Here is my chat with {src} ({n} messages). Continue from the last one:'),
+    pause: T('暂停', 'Pause'), resume: T('继续', 'Resume'), sent: T('演示环境：没有真的发送任何内容', 'Demo only: nothing was actually sent'),
+  } };
+  return `<section class="demo scene" id="demo" aria-labelledby="demo-h">
   <div class="wrap">
-    <div class="demo-head"><h2 id="demo-h" class="sr">${esc(T('交互演示', 'Interactive demo'))}</h2><span class="tag">${esc(T('产品演示 · 示例对话，不读取你的任何数据', 'Product demo · sample chat, reads none of your data'))}</span></div>
-    <div class="stage" data-demo>
+    <div class="scene-head">
+      <p class="kicker">02 · ${esc(T('迁移', 'Transfer'))}</p>
+      <h2 id="demo-h">${lang === 'zh' ? '换一个 AI，<br>接着刚才的思路。' : 'One click.<br>A fresh perspective.'}</h2>
+      <p class="sub">${esc(T('选一个场景，点“迁移”。这是一段模拟演示：示例对话、示例文件，不读取你的任何数据，也不调用任何 AI。', 'Pick a scenario and press Ferry it. This is a simulation: sample chat, sample files. It reads none of your data and calls no AI.'))}</p>
+    </div>
+    <div class="modes" role="tablist" aria-label="${esc(T('演示场景', 'Demo scenarios'))}">${modes.map((m, i) => `<button type="button" role="tab" class="mode" data-mode="${m.id}" aria-selected="${i === 0}">${esc(m.label)}</button>`).join('')}</div>
+    <div class="stage" data-demo data-mode-cur="full">
       <div class="win src">
-        <div class="win-h"><span class="dots"><i></i><i></i><i></i></span><label class="sel">${plogo('chatgpt', 20)}<select data-demo-src aria-label="${esc(T('来源 AI', 'Source AI'))}">${opt('src', 'chatgpt')}</select></label></div>
-        <div class="win-b">${chat.map(([r, t]) => `<div class="msg ${r}">${esc(t)}</div>`).join('')}<div class="file">${I.file(14)}<span>pricing-2026.pdf</span></div></div>
+        <div class="win-h"><span class="dots"><i></i><i></i><i></i></span><span class="url" data-url-src>${plogo(m0.src, 18)}<span>${esc(PLATFORMS.find((p) => p.id === m0.src)!.newChatUrl.replace('https://', ''))}</span></span></div>
+        <div class="win-b" data-src-body>
+          ${chat.map(([r, t]) => `<div class="msg ${r}">${esc(t)}</div>`).join('')}
+          <div class="files" data-src-files>${m0.files.map(fileRow).join('')}</div>
+        </div>
       </div>
       <div class="mid">
-        ${routeSvg('demo-route')}
-        <ol class="d-steps" aria-live="polite">
-          <li data-step="read">${esc(T('读取 4 条消息', 'Read 4 messages'))}</li>
-          <li data-step="pack">${esc(T('打包存档 · 1 个附件', 'Pack archive · 1 file'))}</li>
-          <li data-step="place">${esc(T('放入输入框', 'Place in message box'))}</li>
-        </ol>
-        <button class="btn acc" type="button" data-demo-go>${esc(T('迁移', 'Ferry it'))} ${I.arrow(16)}</button>
-        <button class="btn ghost sm" type="button" data-demo-replay hidden>${I.retry(14)} ${esc(T('重播', 'Replay'))}</button>
+        <svg class="d-route" viewBox="0 0 240 120" aria-hidden="true" focusable="false">
+          <path class="d-lane" d="M18 92 Q120 6 222 92"/>
+          <path class="d-done" pathLength="1" d="M18 92 Q120 6 222 92"/>
+          <g class="d-dots">${Array.from({ length: 9 }, () => '<circle r="1.8"/>').join('')}</g>
+          <g class="d-boat"><path d="M0 -15 C5 -10 8 -4 8 2 L0 2Z" fill="var(--sail)"/><path d="M-1 -12 C-5 -7 -7 -3 -8 1 L-1 1Z" fill="var(--acc)"/><path d="M-11 3 H11 L8 7 Q0 8 -8 7Z" fill="var(--hull)"/></g>
+          <circle class="d-ring" cx="222" cy="92" r="4"/>
+        </svg>
+        <ol class="d-steps" aria-live="polite">${['read', 'pack', 'sail', 'place', 'check'].map((k) => `<li data-step="${k}"></li>`).join('')}</ol>
+        <div class="d-ctl">
+          <button class="btn acc" type="button" data-demo-go>${esc(T('迁移', 'Ferry it'))} ${I.arrow(16)}</button>
+          <button class="btn ghost sm" type="button" data-demo-pause hidden>${esc(T('暂停', 'Pause'))}</button>
+          <button class="btn ghost sm" type="button" data-demo-replay hidden>${I.retry(14)} ${esc(T('重播', 'Replay'))}</button>
+        </div>
       </div>
       <div class="win dst">
-        <div class="win-h"><span class="dots"><i></i><i></i><i></i></span><label class="sel">${plogo('claude', 20)}<select data-demo-dst aria-label="${esc(T('目标 AI', 'Target AI'))}">${opt('dst', 'claude')}</select></label></div>
+        <div class="win-h"><span class="dots"><i></i><i></i><i></i></span><span class="url" data-url-dst>${plogo(m0.dst, 18)}<span>${esc(PLATFORMS.find((p) => p.id === m0.dst)!.newChatUrl.replace('https://', ''))}</span></span></div>
         <div class="win-b">
           <div class="empty-chat" data-demo-empty>${esc(T('新对话', 'New chat'))}</div>
           <div class="composer" data-demo-composer>
-            <div class="att">${I.file(14)}<span>conversation.aictx.zip</span><span class="chip ok">${esc(T('已显示', 'Attached'))}</span></div>
-            <p>${esc(T('附件是我和 ChatGPT 的完整对话存档，共 4 条消息、1 个附件。请把它当作参考材料，从最后一条消息继续……', 'The attached file is a complete archive of my chat with ChatGPT: 4 messages, 1 file. Treat it as reference and continue from its last message…'))}</p>
-            <div class="send"><span>${esc(T('你检查后自己点发送', 'You review and press send'))}</span><span class="send-b" aria-hidden="true">↑</span></div>
+            <div class="atts" data-demo-atts>${m0.placed.map((n) => `<div class="att">${I.file(14)}<span>${esc(n)}</span></div>`).join('')}</div>
+            <p data-demo-prompt>${esc(payload.t.prompt.replace('{src}', name(m0.src)).replace('{n}', '4'))}</p>
+            <div class="send"><span>${esc(T('你检查后自己点发送', 'You review and press send'))}</span><button type="button" class="send-b" data-demo-send aria-label="${esc(T('模拟发送（演示）', 'Simulated send (demo)'))}">↑</button></div>
           </div>
         </div>
       </div>
     </div>
-    <details class="d-receipt" data-demo-receipt>
-      <summary>${esc(T('迁移回执', 'Transfer receipt'))} <span class="chip ok">${esc(T('已放入 · 等你发送', 'Placed · waiting for you'))}</span></summary>
-      <dl class="d-stats"><div><dt>${esc(T('消息', 'Messages'))}</dt><dd>4 / 4</dd></div><div><dt>${esc(T('附件', 'Files'))}</dt><dd>1 / 1</dd></div><div><dt>${esc(T('预计上下文', 'Est. context'))}</dt><dd>~620 tokens</dd></div><div><dt>${esc(T('存档', 'Archive'))}</dt><dd>38 KB</dd></div></dl>
-      <p class="muted">${esc(T('“已放入”指目标页面显示了附件，不代表目标 AI 已经读懂它——那要看它的回复。', '"Placed" means the target page shows the file, not that the AI has read it — its reply tells you that.'))}</p>
-    </details>
+    <div class="d-receipt" data-demo-receipt>
+      <div class="dr-top"><span class="chip ${m0.chip[0]}" data-r-chip>${esc(m0.chip[1])}</span><b data-r-head>${esc(m0.head.replace('{dst}', name(m0.dst)))}</b></div>
+      <ul class="dr-lines" data-r-lines>${m0.lines.map((l) => `<li>${esc(l.replace('{dst}', name(m0.dst)))}</li>`).join('')}</ul>
+      <p class="muted" data-r-note>${esc(m0.note)}</p>
+    </div>
+    <script type="application/json" data-demo-data>${JSON.stringify(payload).replace(/</g, '\\u003c')}</script>
   </div>
 </section>`;
 }
@@ -211,6 +251,28 @@ function stillSea(): string {
   ${Array.from({ length: 9 }, (_, i) => `<path d="M0 ${180 + i * i * 4.4} Q 360 ${172 + i * i * 4.4} 720 ${180 + i * i * 4.4} T 1440 ${180 + i * i * 4.4}" fill="none" stroke="var(--acc)" stroke-opacity="${(0.05 + i * 0.012).toFixed(3)}"/>`).join('')}
   <path d="M380 420 Q 720 250 1060 330" fill="none" stroke="var(--acc)" stroke-width="2" stroke-opacity=".7" stroke-dasharray="2 8"/>
 </svg>`;
+}
+
+
+/** What each relay stop shows: the brief, the code, the review. Sample content. */
+function relayPane(lang: Lang, i: number): string {
+  const T = (zh: string, en: string) => (lang === 'zh' ? zh : en);
+  if (i === 0) return `<div class="msg u">${esc(T('我们要做一个本地优先的笔记同步，帮我把需求理清楚。', 'We are building local-first note sync. Help me pin down the requirements.'))}</div><div class="msg a">${esc(T('需求草稿：离线可用；冲突用最后写入 + 手动合并；端到端加密；单文件 ≤ 20 MB。', 'Draft: works offline; last-write-wins plus manual merge for conflicts; end-to-end encrypted; files up to 20 MB.'))}</div>`;
+  if (i === 1) return `<div class="msg u">${esc(T('附件是需求讨论，按它写实现方案。', 'The attachment is the requirements chat. Write the implementation plan.'))}</div><pre class="code"><code>export async function sync(local, remote) {\n  const changes = diff(local.log, remote.log);\n  for (const c of changes) {\n    if (c.conflict) queueMerge(c);\n    else await apply(c);\n  }\n}</code></pre>`;
+  return `<div class="msg u">${esc(T('附件里是需求和代码，帮我审查。', 'Requirements and code are attached. Please review.'))}</div><ul class="review"><li class="ok">${esc(T('离线写入路径完整', 'Offline write path is complete'))}</li><li class="ok">${esc(T('冲突进入合并队列', 'Conflicts go to the merge queue'))}</li><li class="warn">${esc(T('缺少 20 MB 上限的校验', 'Missing the 20 MB limit check'))}</li></ul>`;
+}
+
+/** A small nautical chart: each supported platform is a harbour; picking one opens its details (the list stays the accessible way in). */
+function chartMap(lang: Lang): string {
+  const pos: Record<string, [number, number]> = { chatgpt: [18, 40], claude: [42, 22], gemini: [66, 36], deepseek: [84, 60], kimi: [58, 70], grok: [30, 74], doubao: [12, 82], yuanbao: [80, 18] };
+  return `<div class="chart" aria-label="${esc(lang === 'zh' ? '平台航海图' : 'Platform chart')}" role="group">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      ${Array.from({ length: 9 }, (_, i) => `<path class="c-grid" d="M${i * 12.5} 0 V100"/><path class="c-grid" d="M0 ${i * 12.5} H100"/>`).join('')}
+      ${Array.from({ length: 6 }, (_, i) => `<path class="c-iso" d="M0 ${30 + i * 11} C 25 ${22 + i * 11} 45 ${38 + i * 11} 70 ${28 + i * 11} S 100 ${36 + i * 11} 100 ${33 + i * 11}"/>`).join('')}
+      ${PLATFORMS.map((p) => PLATFORMS.filter((q) => q.id > p.id).map((q) => `<path class="c-lane" d="M${pos[p.id][0]} ${pos[p.id][1]} L${pos[q.id][0]} ${pos[q.id][1]}"/>`).join('')).join('')}
+    </svg>
+    ${PLATFORMS.map((p) => `<button type="button" class="c-port" data-port="${p.id}" style="left:${pos[p.id][0]}%;top:${pos[p.id][1]}%" aria-label="${esc(p.name[lang])}">${plogo(p.id, 30)}<span>${esc(p.name[lang])}</span></button>`).join('')}
+  </div>`;
 }
 
 function home(lang: Lang): Page {
@@ -259,29 +321,58 @@ function home(lang: Lang): Page {
   </div>
 </section>
 ${demo(lang)}
-<section class="sec" id="workflow" aria-labelledby="wf-h">
+<section class="sec scene" id="workflow" aria-labelledby="wf-h">
   <div class="wrap">
-    <h2 id="wf-h">${lang === 'zh' ? '一个任务，<br>多个 AI 接力完成。' : 'One workflow. Multiple minds.'}</h2>
-    <p class="sub">${esc(T('每个 AI 擅长的事不一样。Ferry 让上下文跟着任务往前走，不用每次重新交代。', 'Each AI is good at something different. Ferry moves the context along with the work, so you never re-explain.'))}</p>
-    <ol class="wf">${workflow.map(([id, name, what], i) => `<li class="wf-i" style="--i:${i}">${plogo(id, 40)}<div><b>${esc(name)}</b><p>${esc(what)}</p></div>${i < 2 ? '<span class="wf-line" aria-hidden="true"></span>' : ''}</li>`).join('')}</ol>
+    <div class="scene-head"><p class="kicker">03 · ${esc(T('接力', 'Relay'))}</p>
+    <h2 id="wf-h">${lang === 'zh' ? '一个任务，<br>多个 AI 接力完成。' : 'One workflow.<br>Multiple minds.'}</h2>
+    <p class="sub">${esc(T('每个 AI 擅长的事不一样。Ferry 让上下文跟着任务往前走，不用每次重新交代。', 'Each AI is good at something different. Ferry moves the context along with the work, so you never re-explain.'))}</p></div>
+    <div class="relay" data-relay>
+      <svg class="rl-route" viewBox="0 0 900 140" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        <path class="rl-lane" d="M90 100 C 230 20, 320 20, 450 70 S 690 130, 810 50"/>
+        <path class="rl-done" pathLength="1" d="M90 100 C 230 20, 320 20, 450 70 S 690 130, 810 50"/>
+      </svg>
+      <ol class="rl-stops" role="tablist" aria-label="${esc(T('接力步骤', 'Relay steps'))}">${workflow.map(([id, nm, what], i) => `<li><button type="button" role="tab" class="rl-stop" data-stop="${i}" aria-selected="${i === 0}">${plogo(id, 40)}<b>${esc(nm)}</b><span>${esc(what)}</span></button></li>`).join('')}</ol>
+      <div class="rl-win" aria-live="polite">${workflow.map(([id, nm], i) => `<div class="rl-pane${i === 0 ? ' on' : ''}" data-pane="${i}">
+        <div class="win-h"><span class="dots"><i></i><i></i><i></i></span><span class="url">${plogo(id, 18)}<span>${esc(nm)}</span></span>${i > 0 ? `<span class="chip ok">${esc(T(`已带上第 ${i} 步的上下文`, `Context from step ${i} attached`))}</span>` : ''}</div>
+        <div class="win-b">${relayPane(lang, i)}</div></div>`).join('')}</div>
+    </div>
   </div>
 </section>
-<section class="sec alt" id="features" aria-labelledby="rc-h">
+<section class="sec alt scene" id="features" aria-labelledby="rc-h">
   <div class="wrap two">
     <div>
-      <h2 id="rc-h">${esc(T('每一次迁移，都有迹可查。', 'Know exactly what made it across.'))}</h2>
+      <p class="kicker">04 · ${esc(T('回执', 'Receipt'))}</p>
+      <h2 id="rc-h">${(lang === 'zh' ? '每一次迁移，<br>都有迹可查。' : 'Know exactly what<br>made it across.')}</h2>
       <p class="sub">${esc(T('回执分三段写清楚：从来源读到了什么、本地存下了什么、目标页面收到了什么。没送到的附件，会一个个写明原因。', 'The receipt has three parts: what was read from the source, what was saved locally, what reached the target. Every file that did not arrive is named, with the reason.'))}</p>
       <p class="note">${esc(T('示例回执：数字为演示数据。', 'Sample receipt: the numbers are illustrative.'))}</p>
     </div>
-    <div class="receipt">
+    <div class="receipt" data-gather>
+      <div class="r-dots" aria-hidden="true">${[8, 6, 2, 3, 1].map((n, r) => Array.from({ length: n }, (_, k) => `<i class="${r === 4 ? 'bad' : r === 1 && k === 5 ? 'bad' : ''}" style="--r:${r};--k:${k};--x:${((k * 37 + r * 53) % 100) - 50};--y:${((k * 61 + r * 29) % 100) - 120}"></i>`).join('')).join('')}</div>
       <div class="r-head"><span>${plogo('gemini', 22)}<span class="arrow">${I.arrow(14)}</span>${plogo('claude', 22)}</span><span class="chip warn">${esc(T('部分内容未交付', 'Some items did not make it'))}</span></div>
       ${receiptRows.map(([cls, title, why], i) => `<details class="r-row"${i === 4 ? ' open' : ''}><summary><span class="dot ${cls}"></span>${esc(title)}</summary><p>${esc(why)}</p></details>`).join('')}
     </div>
   </div>
 </section>
-<section class="sec" id="privacy" aria-labelledby="pv-h">
+<section class="sec scene" id="privacy" aria-labelledby="pv-h">
+  <div class="wrap pv-grid">
+    <div><p class="kicker">05 · ${esc(T('隐私', 'Privacy'))}</p>
+    <h2 id="pv-h">${lang === 'zh' ? '你的对话，<br>由你掌控。' : 'Your conversations<br>belong to you.'}</h2>
+    <p class="sub">${esc(T('读取、整理和打包都发生在你的浏览器里。只有你点“继续”，内容才会离开这个边界，去往你选的 AI。', 'Reading, packing and saving all happen inside your browser. Only when you press Continue does anything cross that line, and only to the AI you chose.'))}</p></div>
+    <figure class="boundary" aria-hidden="true">
+      <svg viewBox="0 0 420 300" focusable="false">
+        <defs><radialGradient id="bd-g" cx=".5" cy=".55" r=".5"><stop offset="0" stop-color="var(--acc)" stop-opacity=".12"/><stop offset="1" stop-color="var(--acc)" stop-opacity="0"/></radialGradient></defs>
+        <ellipse cx="190" cy="170" rx="150" ry="104" fill="url(#bd-g)"/>
+        <ellipse class="bd-ring" cx="190" cy="170" rx="150" ry="104"/>
+        <ellipse class="bd-ring2" cx="190" cy="170" rx="118" ry="80"/>
+        ${[0, 1, 2, 3, 4, 5].map((i) => `<path d="M${70 + i * 8} ${190 + i * 9} Q 190 ${180 + i * 9} ${310 - i * 8} ${190 + i * 9}" class="bd-wave"/>`).join('')}
+        <path class="bd-exit" d="M300 160 Q 350 120 392 96"/>
+        <circle cx="398" cy="92" r="5" class="bd-port"/>
+        <g transform="translate(190 168)"><path d="M0 -40 C 10 -28 15 -14 16 0 L0 0Z" fill="var(--sail)"/><path d="M-2 -32 C -9 -20 -13 -9 -15 -1 L-2 -1Z" fill="var(--acc)"/><path d="M-22 2 H22 L17 9 Q0 11 -16 9Z" fill="var(--hull)"/></g>
+      </svg>
+      <figcaption><span class="bd-l1">${esc(T('你的浏览器', 'Your browser'))}</span><span class="bd-l2">${esc(T('你选的 AI · 只在你点继续后', 'The AI you chose · only after you continue'))}</span></figcaption>
+    </figure>
+  </div>
   <div class="wrap">
-    <h2 id="pv-h">${esc(T('你的对话，由你掌控。', 'Your conversations belong to you.'))}</h2>
     <ol class="flow">${[
       [T('浏览器本地读取', 'Read in your browser'), T('用你已登录的页面读取，不经过任何 Ferry 服务器。', 'Read through the page you are signed in to, never through a Ferry server.')],
       [T('本地整理与打包', 'Packed locally'), T('存档在这台电脑上生成，存在浏览器的本地数据库里。', 'The archive is built on this computer and kept in the browser\'s local database.')],
@@ -292,11 +383,12 @@ ${demo(lang)}
     <ul class="facts">${[T('无需注册', 'No sign-up'), T('没有 Ferry 云端数据库', 'No Ferry cloud database'), T('没有遥测和统计', 'No telemetry or analytics'), T('不自动发送', 'Never auto-sends'), T('开源可审查', 'Open source, auditable'), T('目标平台由你选择', 'You choose the target')].map((f) => `<li>${I.check(15)}${esc(f)}</li>`).join('')}</ul>
   </div>
 </section>
-<section class="sec alt" id="platforms" aria-labelledby="pf-h">
+<section class="sec alt scene" id="platforms" aria-labelledby="pf-h">
   <div class="wrap">
-    <h2 id="pf-h">${esc(T('支持平台', 'Supported platforms'))}</h2>
+    <p class="kicker">06 · ${esc(T('航海图', 'Chart'))}</p>
+    <h2 id="pf-h">${esc(T('8 个港口，任意互通。', 'Eight harbours, any to any.'))}</h2>
     <p class="sub">${esc(T('8 个平台任意两两互带。下面每一项都来自扩展代码里的同一份能力声明；没有做过真实账号测试的，就标“未验证”。', 'Any of 8 platforms to any other. Each fact below comes from the same capability list the extension uses; anything without a real-account check says "Not verified".'))}</p>
-    ${platformMatrix(lang)}
+    <div class="chart-wrap">${chartMap(lang)}${platformMatrix(lang)}</div>
     <p class="more"><a href="${href(lang, 'platforms/')}">${esc(T('查看完整能力表', 'See the full capability table'))} ${I.chevron(12)}</a></p>
   </div>
 </section>
@@ -306,12 +398,22 @@ ${demo(lang)}
     <ul class="feat">${features.map(([icon, t, d, st]) => `<li>${(I as Record<string, (s?: number) => string>)[icon](20)}<b>${esc(t)}${st === 'planned' ? ` <span class="chip mute">${esc(T('计划中', 'Planned'))}</span>` : ''}</b><p>${esc(d)}</p></li>`).join('')}</ul>
   </div>
 </section>
-<section class="sec end" id="download" aria-labelledby="dl-h">
+<section class="sec end scene" id="download" aria-labelledby="dl-h">
   <div class="wrap">
-    <h2 id="dl-h">${esc(T('带上你的思考，去任何你想去的地方。', 'Take your context wherever you go.'))}</h2>
+    <p class="kicker">07 · ${esc(T('抵达', 'Arrival'))}</p>
+    <h2 id="dl-h">${(lang === 'zh' ? '带上你的思考，<br>去任何你想去的地方。' : 'Take your context<br>wherever you go.')}</h2>
     <p class="sub">${esc(T(`稳定版 ${RELEASE.tag}（${RELEASE.date} 发布）。还没上架商店，下载后按安装教程加载即可（约 1 分钟）。本页介绍的部分功能属于开发中的 ${PREVIEW.version} 预览版，尚未发布，暂无下载。`, `Stable ${RELEASE.tag} (released ${RELEASE.date}). Not in the stores yet: download, then load it as the install guide shows (about a minute). Some features on this page belong to the ${PREVIEW.version} preview, which is not released yet and has no download.`))}</p>
     <div class="dl" data-downloads>
       ${[['chrome', 'Chrome', RELEASE.chrome], ['edge', 'Edge', RELEASE.edge], ['firefox', 'Firefox', RELEASE.firefox]].map(([id, name, file]) => `<a class="dl-c" data-browser="${id}" href="${RELEASE.base}/${file}"><b>${esc(name)}</b><span>${esc(file)}</span><span class="dl-go">${I.save(16)} ${esc(T('下载', 'Download'))}</span><span class="rec">${esc(T('推荐你的浏览器', 'For your browser'))}</span></a>`).join('')}
+    </div>
+    <div class="mobile-dl" data-mobile-dl>
+      <p><b>${esc(T('Ferry 是桌面浏览器扩展', 'Ferry is a desktop browser extension'))}</b><br>${esc(T('手机浏览器装不了。把链接发到电脑上，在 Chrome、Edge 或 Firefox 里安装。', 'Phone browsers cannot install it. Send the link to your computer and install it in Chrome, Edge or Firefox.'))}</p>
+      <div class="m-acts">
+        <button type="button" class="btn sm" data-share data-share-url="${SITE}${href(lang, 'install/')}" data-share-title="Ferry" hidden>${esc(T('发送到电脑', 'Send to my computer'))}</button>
+        <button type="button" class="btn sm ghost" data-copy="${SITE}${href(lang, 'install/')}">${esc(T('复制安装页地址', 'Copy install link'))}</button>
+        <button type="button" class="btn sm ghost" data-copy="${REPO}">${esc(T('复制 GitHub 地址', 'Copy GitHub link'))}</button>
+        <a class="btn sm ghost" href="${href(lang, 'install/')}">${esc(T('查看桌面安装教程', 'Desktop install guide'))}</a>
+      </div>
     </div>
     <p class="dl-l"><a href="${href(lang, 'install/')}">${esc(T('安装教程', 'Install guide'))}</a> · <a href="${REPO}/releases">${esc(T('全部 GitHub Releases', 'All GitHub releases'))}</a></p>
   </div>
@@ -322,7 +424,7 @@ ${demo(lang)}
 function platformMatrix(lang: Lang, full = false) {
   const T = (zh: string, en: string) => (lang === 'zh' ? zh : en);
   const yes = (b: boolean | string) => (b === 'one' ? T('仅一条可见分支', 'One visible branch') : b ? T('支持', 'Yes') : T('不支持', 'No'));
-  return `<div class="pm">${PLATFORMS.map((p, i) => `<details class="pm-i"${i === 0 && !full ? ' open' : full ? ' open' : ''}>
+  return `<div class="pm">${PLATFORMS.map((p, i) => `<details class="pm-i" id="pm-${p.id}" data-pm="${p.id}"${i === 0 && !full ? ' open' : full ? ' open' : ''}>
     <summary>${plogo(p.id, 32)}<b>${esc(p.name[lang])}</b><span class="chip ${verCls(p.caps.verification.capture)}">${esc(verLabel(p.caps.verification.capture, lang))}</span></summary>
     <dl>
       <div><dt>${esc(T('读取方式', 'How it reads'))}</dt><dd>${esc(captureLabel(p, lang))}</dd></div>
