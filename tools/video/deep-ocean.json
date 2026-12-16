@@ -1,56 +1,52 @@
 {
-  "url": "http://127.0.0.1:4400/zh/",
-  "width": 1920,
-  "height": 1080,
-  "scale": 1,
-  "fps": 60,
-  "seconds": 37,
-  "events": [
-    [
-      2,
-      "document.querySelector('.reverse').click()"
-    ],
-    [
-      4,
-      "document.querySelector('.reverse').click()"
-    ],
-    [
-      6.5,
-      "void window.__ferryDemo.play()"
-    ],
-    [
-      12.5,
-      "window.__ferryDemo.mode('missing'); void window.__ferryDemo.play()"
-    ],
-    [
-      31,
-      "document.querySelector('[data-port=claude]').click()"
-    ]
+ "url": "http://127.0.0.1:4400/?quality=medium",
+ "width": 1920,
+ "height": 1080,
+ "scale": 1,
+ "fps": 60,
+ "seconds": 42,
+ "events": [
+  [
+   6.0,
+   "document.querySelector('[data-harbour=gemini]').click()"
   ],
-  "scroll": [
-    [
-      6,
-      "#demo .modes"
-    ],
-    [
-      19,
-      "#workflow"
-    ],
-    [
-      22,
-      "#features"
-    ],
-    [
-      25,
-      "#privacy"
-    ],
-    [
-      29,
-      "#platforms"
-    ],
-    [
-      34,
-      "#download"
-    ]
+  [
+   19.6,
+   "document.querySelector('[data-mode=missing]').click()"
+  ],
+  [
+   20.0,
+   "document.querySelector('[data-demo-go]').click()"
+  ],
+  [
+   35.6,
+   "document.querySelector('[data-port=claude]').click()"
   ]
+ ],
+ "scroll": [
+  [
+   12.6,
+   "#demo .modes"
+  ],
+  [
+   26.6,
+   "#workflow"
+  ],
+  [
+   29.8,
+   "#features"
+  ],
+  [
+   33.0,
+   "#privacy"
+  ],
+  [
+   36.0,
+   "#platforms"
+  ],
+  [
+   39.6,
+   "#download"
+  ]
+ ]
 }

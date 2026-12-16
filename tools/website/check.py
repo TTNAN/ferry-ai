@@ -39,11 +39,18 @@ OVERFLOW_JS = """() => {
 
 
 def og(page, base, lang):
+    title = 'AI 可以换，<br>思路不用断。' if lang == 'zh' else 'Switch AI.<br>Keep your context.'
+    sub = '把对话带到另一个 AI · 本地处理 · 开源' if lang == 'zh' else 'Take a chat to another AI · Processed locally · Open source'
+    html = f"""<html><head><link rel="stylesheet" href="{base}/site.css"></head><body style="margin:0">
+<div style="width:1200px;height:630px;display:flex;flex-direction:column;justify-content:center;padding:0 96px;background:#0B1016;color:#F4F7FA;font-family:Inter,'PingFang SC','Noto Sans SC',sans-serif;position:relative;overflow:hidden">
+<div style="display:flex;align-items:center;gap:12px;font-size:30px;font-weight:700"><img src="{base}/favicon.svg" width="40" height="40">Ferry <span style="color:#94A3B8;font-weight:400">渡</span></div>
+<div style="font-size:78px;font-weight:700;letter-spacing:-.04em;line-height:1.08;margin-top:40px">{title}</div>
+<div style="font-size:28px;color:#94A3B8;margin-top:28px">{sub}</div>
+<svg viewBox="0 0 320 120" style="position:absolute;right:70px;bottom:60px;width:420px"><path d="M46 74 Q160 -18 274 74" fill="none" stroke="rgba(148,163,184,.35)" stroke-width="1.4" stroke-dasharray="2 6"/><path d="M46 74 Q160 -18 191 41" fill="none" stroke="#2DD4BF" stroke-width="2"/><g transform="translate(196 36) rotate(14)"><path d="M-11 3h22l-4 5h-14z" fill="#F4F7FA"/><path d="M0 2V-17l9 15z" fill="#2DD4BF"/><path d="M-1 1V-13l-7 13z" fill="#60A5FA"/></g></svg>
+</div></body></html>"""
     page.set_viewport_size({'width': 1200, 'height': 630})
-    page.emulate_media(reduced_motion='reduce')
-    page.goto(base + ('/zh/' if lang == 'zh' else '/'))
-    page.evaluate("document.fonts.ready")
-    page.add_style_tag(content=".crossing{padding:16px 0}")
+    page.set_content(html)
+    page.wait_for_timeout(400)
     page.screenshot(path=os.path.join(DIST, f'og-{lang}.png'))
 
 
@@ -59,7 +66,6 @@ def main():
             og(page, base, lang)
         for scheme in ['light', 'dark']:
             ctx2 = b.new_context(color_scheme=scheme, reduced_motion='reduce')
-            ctx2.add_init_script("localStorage.setItem('ferry-theme', 'system')")
             pg = ctx2.new_page()
             for path in PAGES:
                 for w in WIDTHS:
@@ -88,21 +94,6 @@ def main():
         pg.wait_for_function("document.querySelector('[data-demo]').classList.contains('done')", timeout=8000)
         demo_done = pg.evaluate("document.querySelector('[data-demo]').classList.contains('done')")
         pg.screenshot(path=os.path.join(SHOTS, 'demo-done-1280.png'))
-        pg.emulate_media(reduced_motion='reduce')
-        pg.goto(base + '/zh/')
-        pg.select_option('[data-end=to]', 'gemini')
-        pg.click('.reverse')
-        pg.click('[data-trial]')
-        pg.wait_for_selector('[data-demo-receipt].open')
-        assert pg.input_value('[data-end=from]') == 'gemini'
-        assert 'ChatGPT' in pg.inner_text('[data-r-head]')
-        modes = pg.locator('.mode')
-        assert modes.count() == 5
-        for tab in modes.all():
-            tab.click()
-            pg.click('[data-demo-go]')
-            pg.wait_for_selector('[data-demo-receipt].open')
-            assert pg.get_attribute('[data-demo]', 'data-mode-cur') == tab.get_attribute('data-mode')
         b.close()
     srv.shutdown()
     report = {'problems': problems, 'skip_link': skip, 'second_tab': second, 'demo_done': demo_done}

@@ -1,4 +1,3 @@
-import { crossing } from './crossing';
 /**
  * Ferry's website generator. Every page is prerendered HTML (English at /,
  * Chinese at /zh/), readable with JavaScript off; scripts only add motion and
@@ -58,7 +57,7 @@ function layout(lang: Lang, page: Page): string {
 <link rel="alternate" hreflang="zh-CN" href="${alt('zh')}">
 <link rel="alternate" hreflang="x-default" href="${alt('en')}">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#faf8ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#F7F9F9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0B1016" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Ferry">
@@ -78,7 +77,7 @@ function layout(lang: Lang, page: Page): string {
 <link rel="stylesheet" href="/site.css">
 <script src="/early.js"></script>
 <script src="/site.js" defer></script>
-${page.path === '' ? '<script src="/demo.js" defer></script><script src="/scenes.js" defer></script>' : ''}
+${page.path === '' ? '<script src="/ocean.js" defer></script><script src="/demo.js" defer></script><script src="/scenes.js" defer></script>' : ''}
 </head>
 <body${page.path === '' ? ' class="home"' : ''}>
 <a class="skip" href="#main">${esc(T('跳到正文', 'Skip to content'))}</a>
@@ -170,7 +169,7 @@ function demo(lang: Lang) {
   <div class="wrap">
     <div class="scene-head">
       <p class="kicker">02 · ${esc(T('迁移', 'Transfer'))}</p>
-      <h2 id="demo-h">${lang === 'zh' ? '一次迁移，五种结果。' : 'One chat, five ways across.'}</h2>
+      <h2 id="demo-h">${lang === 'zh' ? '换一个 AI，<br>接着刚才的思路。' : 'One click.<br>A fresh perspective.'}</h2>
       <p class="sub">${esc(T('选一个场景，点“迁移”。这是一段模拟演示：示例对话、示例文件，不读取你的任何数据，也不调用任何 AI。', 'Pick a scenario and press Ferry it. This is a simulation: sample chat, sample files. It reads none of your data and calls no AI.'))}</p>
     </div>
     <div class="modes" role="tablist" aria-label="${esc(T('演示场景', 'Demo scenarios'))}">${modes.map((m, i) => `<button type="button" role="tab" class="mode" data-mode="${m.id}" aria-selected="${i === 0}">${esc(m.label)}</button>`).join('')}</div>
@@ -220,6 +219,42 @@ function demo(lang: Lang) {
 }
 
 
+/** The boat: white main sail, teal jib, deep hull with a waterline highlight. Drawn once; ocean.js floats it. */
+function boatSvg(): string {
+  return `<svg viewBox="-60 -110 120 130" width="120" height="130" focusable="false">
+  <defs>
+    <linearGradient id="bs-main" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="var(--sail2)"/><stop offset=".55" stop-color="var(--sail)"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
+    <linearGradient id="bs-jib" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#74F4DF"/><stop offset="1" stop-color="#2DD4BF"/></linearGradient>
+    <linearGradient id="bs-hull" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1C4A63"/><stop offset="1" stop-color="var(--hull)"/></linearGradient>
+    <radialGradient id="bs-glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="rgba(116,244,223,.35)"/><stop offset="1" stop-color="rgba(116,244,223,0)"/></radialGradient>
+  </defs>
+  <ellipse cx="0" cy="6" rx="56" ry="9" fill="url(#bs-glow)"/>
+  <g class="b-sails">
+    <path class="b-main" d="M2 -100 C 26 -70 38 -36 40 -8 L 2 -8 Z" fill="url(#bs-main)"/>
+    <path d="M2 -100 C 26 -70 38 -36 40 -8" fill="none" stroke="rgba(255,255,255,.9)" stroke-width="1"/>
+    <path class="b-jib" d="M-2 -86 C -18 -60 -30 -34 -34 -10 L -2 -10 Z" fill="url(#bs-jib)" opacity=".95"/>
+  </g>
+  <rect x="-0.9" y="-104" width="2.4" height="100" rx="1" fill="#E8F3F8"/>
+  <path d="M6 -104 l9 3 -9 3z" fill="#42E8CA"/>
+  <path d="M-48 -6 H 50 L 40 8 Q 0 12 -38 8 Z" fill="url(#bs-hull)"/>
+  <path d="M-46 -5 H 48" stroke="rgba(163,228,245,.55)" stroke-width="1.2"/>
+  <path d="M-36 7 Q 0 11 39 7" stroke="rgba(66,232,202,.55)" stroke-width="1"/>
+</svg>`;
+}
+
+/** What the hero shows without WebGL (or before it starts): a quiet horizon, the lane and the boat. */
+function stillSea(): string {
+  return `<svg viewBox="0 0 1440 520" preserveAspectRatio="xMidYMax slice" focusable="false">
+  <defs><linearGradient id="ss-sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--hover)"/><stop offset="1" stop-color="var(--bg)"/></linearGradient></defs>
+  <rect y="150" width="1440" height="370" fill="url(#ss-sea)"/>
+  <path d="M0 150 H1440" stroke="var(--line2)"/>
+  ${Array.from({ length: 9 }, (_, i) => `<path d="M0 ${180 + i * i * 4.4} Q 360 ${172 + i * i * 4.4} 720 ${180 + i * i * 4.4} T 1440 ${180 + i * i * 4.4}" fill="none" stroke="var(--acc)" stroke-opacity="${(0.05 + i * 0.012).toFixed(3)}"/>`).join('')}
+  <path d="M380 420 Q 720 250 1060 330" fill="none" stroke="var(--acc)" stroke-width="2" stroke-opacity=".7" stroke-dasharray="2 8"/>
+</svg>`;
+}
+
+
+/** What each relay stop shows: the brief, the code, the review. Sample content. */
 function relayPane(lang: Lang, i: number): string {
   const T = (zh: string, en: string) => (lang === 'zh' ? zh : en);
   if (i === 0) return `<div class="msg u">${esc(T('我们要做一个本地优先的笔记同步，帮我把需求理清楚。', 'We are building local-first note sync. Help me pin down the requirements.'))}</div><div class="msg a">${esc(T('需求草稿：离线可用；冲突用最后写入 + 手动合并；端到端加密；单文件 ≤ 20 MB。', 'Draft: works offline; last-write-wins plus manual merge for conflicts; end-to-end encrypted; files up to 20 MB.'))}</div>`;
@@ -267,7 +302,24 @@ function home(lang: Lang): Page {
     ['bad', T('1 个附件未能交付', '1 file not delivered'), T('平台已删除这个文件（代码沙盒），Ferry 读不到内容。回执写明原因，引导语也会告诉目标 AI 它的名字。', 'The platform deleted this file (code sandbox), so Ferry could not read it. The receipt says why, and the prompt names it for the target AI.')],
   ];
   const body = `
-${crossing(lang)}
+<section class="hero" id="top" aria-labelledby="hero-h">
+  <canvas class="ocean" data-ocean aria-hidden="true"></canvas>
+  <div class="ocean-still" aria-hidden="true">${stillSea()}</div>
+  <div class="wrap hero-in">
+    <p class="eyebrow">${esc(T('开源浏览器扩展 · Chrome · Edge · Firefox', 'Open-source browser extension · Chrome · Edge · Firefox'))}</p>
+    <h1 id="hero-h">${lang === 'zh' ? 'AI 可以换，<br><span class="glint">思路</span>不用断。' : 'Switch AI.<br>Keep your <span class="glint">context</span>.'}</h1>
+    <p class="lede">${lang === 'zh' ? '带着你的对话、文件和上下文，<br>在不同 AI 之间自由航行。' : 'Take your conversations, files and context across AI platforms.<br>Continue exactly where you left off.'}</p>
+    <div class="cta"><a class="btn acc lg" href="#download">${esc(T('免费下载 Ferry', 'Get Ferry for free'))} ${I.arrow(16)}</a><a class="btn lg ghost" href="#demo">${esc(T('观看迁移演示', 'Watch the voyage'))}</a></div>
+    <p class="meta">${esc(T('开源 · 本地处理 · 无需注册', 'Open source · Local processing · No account required'))}</p>
+  </div>
+  <div class="voyage" data-voyage>
+    <div class="harbours" role="group" aria-label="${esc(T('选择帆船的下一个目的地', 'Choose where the boat sails next'))}">
+      ${PLATFORMS.map((p) => `<button type="button" class="harbour" data-harbour="${p.id}" data-name="${esc(p.name[lang])}" aria-pressed="false"><span class="beacon"></span>${plogo(p.id, 30)}<span class="h-name">${esc(p.name[lang])}</span></button>`).join('')}
+    </div>
+    <div class="boat" data-boat aria-hidden="true">${boatSvg()}</div>
+    <p class="leg" data-leg data-en="Sailing {a} → {b}. Tap a harbour to change course." data-zh="正在从 {a} 驶向 {b} · 点任意港口改变航向" aria-live="polite"></p>
+  </div>
+</section>
 ${demo(lang)}
 <section class="sec scene" id="workflow" aria-labelledby="wf-h">
   <div class="wrap">
@@ -334,8 +386,8 @@ ${demo(lang)}
 <section class="sec alt scene" id="platforms" aria-labelledby="pf-h">
   <div class="wrap">
     <p class="kicker">06 · ${esc(T('航海图', 'Chart'))}</p>
-    <h2 id="pf-h">${esc(T('看看哪些内容能带走', 'Check your route.'))}</h2>
-    <p class="sub">${esc(T('选择一个平台，查看消息、附件和分支的支持情况。实测状态单独标出。', 'Any of 8 platforms to any other. Each fact below comes from the same capability list the extension uses; anything without a real-account check says "Not verified".'))}</p>
+    <h2 id="pf-h">${esc(T('8 个港口，任意互通。', 'Eight harbours, any to any.'))}</h2>
+    <p class="sub">${esc(T('8 个平台任意两两互带。下面每一项都来自扩展代码里的同一份能力声明；没有做过真实账号测试的，就标“未验证”。', 'Any of 8 platforms to any other. Each fact below comes from the same capability list the extension uses; anything without a real-account check says "Not verified".'))}</p>
     <div class="chart-wrap">${chartMap(lang)}${platformMatrix(lang)}</div>
     <p class="more"><a href="${href(lang, 'platforms/')}">${esc(T('查看完整能力表', 'See the full capability table'))} ${I.chevron(12)}</a></p>
   </div>
@@ -366,7 +418,7 @@ ${demo(lang)}
     <p class="dl-l"><a href="${href(lang, 'install/')}">${esc(T('安装教程', 'Install guide'))}</a> · <a href="${REPO}/releases">${esc(T('全部 GitHub Releases', 'All GitHub releases'))}</a></p>
   </div>
 </section>`;
-  return { path: '', title: T('Ferry 渡 · 换个 AI，接着聊', 'Ferry · Switch AI. Keep talking.'), desc: T('把正在进行的 AI 对话带到另一个 AI：保留消息、附件和上下文。本地处理，无 Ferry 服务器，不自动发送。开源浏览器扩展。', 'Take an AI conversation to another AI with its messages, files and context. Processed locally, no Ferry servers, you send. Open-source browser extension.'), body, nav: 'home' };
+  return { path: '', title: T('Ferry 渡 · AI 可以换，思路不用断', 'Ferry · Switch AI. Keep your context.'), desc: T('把正在进行的 AI 对话带到另一个 AI：保留消息、附件和上下文。本地处理，无 Ferry 服务器，不自动发送。开源浏览器扩展。', 'Take an AI conversation to another AI with its messages, files and context. Processed locally, no Ferry servers, you send. Open-source browser extension.'), body, nav: 'home' };
 }
 
 function platformMatrix(lang: Lang, full = false) {

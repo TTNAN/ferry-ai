@@ -8,7 +8,7 @@
 | `npm run typecheck` + `npx tsc --noEmit -p apps/extension/.wxt/tsconfig.json` | Types for packages and the extension | no |
 | `npm run e2e` (`tools/e2e/transfer.py`) | The built Chrome extension in Chromium against **simulated** pages at the real URLs: A/B/C concurrent transfers reach the right tabs, draft kept, zip refused → Markdown + files, rejected upload → text, long chat → length check, retry, claim-once, IndexedDB history, no stray downloads | **no — simulated pages** |
 | `tools/e2e/capture.py` | Older capture-only checks (Gemini history RPC on recorded responses, file cards) | no |
-| `npm run check:website` | Website at 320–2560 px, light/dark, en/zh: horizontal overflow, clipped text, skip link, route reversal and all five demo outcomes | n/a |
+| `npm run check:website` | Website at 320–1920 px, light/dark, en/zh: horizontal overflow, clipped text, skip link, demo completes | n/a |
 | Lighthouse (manual, see PR) | Website performance, accessibility, best practices, SEO | n/a |
 
 Simulated-page results never count as real-site verification. The platform table marks real checks separately.

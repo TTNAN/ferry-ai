@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="apps/website/public/og-en.png" alt="Ferry: Switch AI. Keep talking." width="100%">
+  <img src="docs/images/banner-en.png" alt="Ferry: Switch AI. Keep your context." width="100%">
 </p>
 
 <p align="center">
@@ -13,7 +13,7 @@
 
 # Ferry
 
-**Switch AI. Keep talking.**
+**Switch AI. Keep your context.**
 
 > This branch previews 0.3.0-dev. The website currently offers stable v0.1.0. Signed-in testing is pending across all eight platforms. Check the receipt for attachment status.
 

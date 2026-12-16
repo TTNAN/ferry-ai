@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="apps/website/public/og-zh.png" alt="Ferry 渡:换个 AI，接着聊" width="100%">
+  <img src="docs/images/banner-zh.png" alt="Ferry 渡:AI 可以换,思路不用断" width="100%">
 </p>
 
 <p align="center">
@@ -13,7 +13,7 @@
 
 # Ferry 渡
 
-**换个 AI，接着聊。**
+**AI 可以换，思路不用断。**
 
 > 这是 0.3.0-dev 预览分支。官网当前下载的是稳定版 v0.1.0。八个平台的登录态实测仍待完成，附件能否交付请查看回执。
 

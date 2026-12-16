@@ -1,6 +1,6 @@
 # 0.3 preview status
 
-The homepage uses an SVG coastal scene with an interactive route selector. The former WebGL scene has been retired. The extension workspace has new navigation and empty states. Preview manifests use 0.3.0 while the source version remains 0.3.0-dev. Stable download metadata is independent.
+The extension workspace has new navigation and empty states. Preview manifests use 0.3.0 while the source version remains 0.3.0-dev. Stable download metadata is independent.
 
 Record real account results in [TESTING.md](TESTING.md). Simulated transfers and the product recording do not count as signed-in validation. No release or deployment is implied by a preview build.
 
