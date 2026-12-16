@@ -1,9 +1,10 @@
 /** Layout for the extension pages (history, projects, settings…). */
 export const APP_CSS = `
-body{background:var(--bg)}
+body{background:#070d1c}
+.ferry.app{background:var(--wash);background-color:var(--bg);background-attachment:fixed;min-height:100vh}
 .app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
-.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:18px;padding:20px 14px;border-right:1px solid var(--line);background:var(--bg2)}
-.side-brand{display:flex;align-items:center;gap:8px;padding:2px 8px;text-decoration:none}.side-brand b{font-size:16px;letter-spacing:-.02em}.side-brand .zh{color:var(--tx2)}
+.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:18px;padding:20px 14px;border-right:1px solid var(--line);background:color-mix(in srgb,var(--bg2) 55%,transparent)}
+.side-brand{display:flex;align-items:center;gap:8px;padding:2px 8px;text-decoration:none}.side-brand b{font-size:16px;letter-spacing:-.02em}.side-brand .zh{font-family:'Songti SC','STSong','Noto Serif SC',serif;font-weight:700;background:linear-gradient(120deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
 .side nav{display:grid;gap:2px}
 .nav-i{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;text-decoration:none;color:var(--tx2);font-weight:550;transition:background var(--fast),color var(--fast)}
 .nav-i:hover{background:var(--hover);color:var(--tx)}.nav-i.on{background:var(--accsoft);color:var(--tx)}.nav-i.on .ic{color:var(--acc)}

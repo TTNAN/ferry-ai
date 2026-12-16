@@ -59,7 +59,7 @@ export const S = {
   current: { zh: '当前', en: 'current' },
   recentPicked: { zh: '已切换到这段对话，继续和导出都会用它。', en: 'Switched to this capture. Continue and Export now use it.' },
   recentGone: { zh: '这段对话的存档已被清理，请重新带走。', en: 'That capture was cleared. Take the chat again.' },
-  localOnly: { zh: '本地处理 · 无 Ferry 服务器 · 不自动发送', en: 'Processed locally. No Ferry servers. You control sending.' },
+  localOnly: { zh: '本地处理 · 无 Ferry 服务器 · 不自动发送', en: 'Local only · no Ferry servers · you send' },
   uploadNotice: {
     zh: '提醒：目标 AI 网站可能在附件放进来时就立即上传，即使你还没点发送。Ferry 不会替你点发送，也不会把对话传到 Ferry 自己的服务器（Ferry 没有服务器）。',
     en: 'Heads-up: the target AI site may upload a file as soon as it is attached, even before you press send. Ferry never presses send and never sends your chat to a Ferry server (there is none).',

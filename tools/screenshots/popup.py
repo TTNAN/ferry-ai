@@ -13,7 +13,7 @@ base = f'http://127.0.0.1:{srv.server_address[1]}'
 os.makedirs(OUT, exist_ok=True)
 with sync_playwright() as p:
     b = p.chromium.launch()
-    pg = b.new_page(viewport={'width': 392, 'height': 600}, device_scale_factor=2)
+    pg = b.new_page(viewport={'width': 360, 'height': 600}, device_scale_factor=2)
     pg.goto(base + '/__shot.html')
     names = pg.evaluate('__states')
     for n in names:
