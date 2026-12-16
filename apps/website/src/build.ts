@@ -287,7 +287,7 @@ function home(lang: Lang): Page {
     ['layers', T('迁移预设', 'Presets'), T('把常用的来源、目标、范围、附件规则和记忆组合存成预设。', 'Save your usual source, target, range, file rules and memory set.'), 'live'],
     ['brain', T('记忆组合', 'Memory sets'), T('你自己写的背景信息，选一个组合作为新 AI 的开场上下文。', 'Background you write yourself; pick a set as the new AI\'s opening context.'), 'live'],
     ['terminal', T('编程 Agent 交接', 'Coding agent handoff'), T('为 Claude Code、Codex、Cursor 生成 HANDOFF.md。', 'Writes a HANDOFF.md for Claude Code, Codex or Cursor.'), 'live'],
-    ['brain', T('智能摘要', 'Smart summary'), T('由你选择的本地或外部模型生成结构化摘要，默认不调用任何模型。', 'A structured summary from a model you choose; nothing is called by default.'), 'planned'],
+    ['brain', T('本地智能摘要（预览版）', 'Local summary (preview)'), T('可选：用你电脑上的 Ollama 生成交接摘要，只连本机地址，默认关闭，原文始终保留。', 'Optional: a handoff summary from Ollama on your computer. Local address only, off by default, the original is always kept.'), 'preview'],
   ] as const;
   const workflow = [
     ['chatgpt', 'ChatGPT', T('整理需求和项目背景', 'Shapes the brief and background')],
@@ -331,7 +331,7 @@ ${demo(lang)}
         <path class="rl-lane" d="M90 100 C 230 20, 320 20, 450 70 S 690 130, 810 50"/>
         <path class="rl-done" pathLength="1" d="M90 100 C 230 20, 320 20, 450 70 S 690 130, 810 50"/>
       </svg>
-      <ol class="rl-stops" role="tablist" aria-label="${esc(T('接力步骤', 'Relay steps'))}">${workflow.map(([id, nm, what], i) => `<li><button type="button" role="tab" class="rl-stop" data-stop="${i}" aria-selected="${i === 0}">${plogo(id, 40)}<b>${esc(nm)}</b><span>${esc(what)}</span></button></li>`).join('')}</ol>
+      <div class="rl-stops" role="tablist" aria-label="${esc(T('接力步骤', 'Relay steps'))}">${workflow.map(([id, nm, what], i) => `<button type="button" role="tab" class="rl-stop" data-stop="${i}" aria-selected="${i === 0}">${plogo(id, 40)}<b>${esc(nm)}</b><span>${esc(what)}</span></button>`).join('')}</div>
       <div class="rl-win" aria-live="polite">${workflow.map(([id, nm], i) => `<div class="rl-pane${i === 0 ? ' on' : ''}" data-pane="${i}">
         <div class="win-h"><span class="dots"><i></i><i></i><i></i></span><span class="url">${plogo(id, 18)}<span>${esc(nm)}</span></span>${i > 0 ? `<span class="chip ok">${esc(T(`已带上第 ${i} 步的上下文`, `Context from step ${i} attached`))}</span>` : ''}</div>
         <div class="win-b">${relayPane(lang, i)}</div></div>`).join('')}</div>

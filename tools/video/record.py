@@ -21,25 +21,28 @@ with sync_playwright() as p:
     pg.add_init_script(clock)
     pg.goto(story['url'], wait_until='load')
     pg.evaluate('document.fonts.ready')
-    # resolve scroll keyframes to pixel positions once
-    keys = []
-    for t, target in story.get('scroll', []):
+    # Scroll keyframes are resolved when their move starts (content above may change height before then).
+    raw = story.get('scroll', []); cache = {}
+    def resolve(i):
+        if i in cache: return cache[i]
+        target = raw[i][1]
         if isinstance(target, (int, float)): y = target
         elif target == 'top': y = 0
         elif target == 'bottom': y = pg.evaluate('document.documentElement.scrollHeight - innerHeight')
         else: y = pg.evaluate(f"(() => {{ const e = document.querySelector('{target}'); return e.getBoundingClientRect().top + scrollY - 64; }})()")
-        keys.append((t, y))
+        cache[i] = y; return y
     def scroll_at(t):
-        if not keys: return None
-        prev = (0, 0)
-        for k in keys:
-            if t < k[0]:
-                # hold at prev until 1.4 s before the next key, then ease over 1.4 s
-                d = 1.4; s0 = max(prev[0], k[0] - d)
-                if t <= s0: return prev[1]
-                return prev[1] + (k[1] - prev[1]) * ease((t - s0) / (k[0] - s0))
-            prev = k
-        return prev[1]
+        if not raw: return None
+        prev_t, prev_y = 0, 0
+        for i, (kt, _) in enumerate(raw):
+            if t < kt:
+                d = 1.4; s0 = max(prev_t, kt - d)
+                if t <= s0: return prev_y
+                # while moving, follow the target's live position; it is fixed once the move ends
+                cache.pop(i, None); y = resolve(i)
+                return prev_y + (y - prev_y) * ease((t - s0) / (kt - s0))
+            prev_t, prev_y = kt, resolve(i)
+        return prev_y
     events = sorted(story.get('events', []), key=lambda e: e[0]); ei = 0
     step = 1000 / fps
     for f in range(end):

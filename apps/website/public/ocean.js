@@ -256,7 +256,7 @@
       uploadHarbours();
     }
     // Wide screens: the voyage sits to the right of the headline. Tall screens: below it.
-    var bx = wide ? -3.0 * Math.min(1.4, W / H / 1.6) : 0.1, bh = wide ? 1.7 : 1.35, bp = wide ? 0.12 : -0.03, bz = 0;
+    var bx = wide ? -3.0 * Math.min(1.4, W / H / 1.6) : 0.1, bh = wide ? 1.7 : (H < 760 ? 2.1 : 1.7), bp = wide ? 0.12 : -0.03, bz = 0;
     cam.x = bx * (1 - Math.min(1, s * 1.6));
     cam.h = bh + Math.max(0, s - 0.55) * 5.5;
     cam.pitch = bp + Math.max(0, s - 0.55) * 0.55;
@@ -303,7 +303,7 @@
     var bp = project(p[0], hc, p[1]);
     var turn = Math.abs(state.u - 0.5) < 0.45 ? 0 : 0;
     if (boatEl && bp) {
-      var sc = layout === 'tall' ? Math.max(0.35, Math.min(1.05, 5.2 / bp.depth)) : Math.max(0.4, Math.min(2.2, 8.5 / bp.depth)) * Math.max(0.6, Math.min(1.2, H / 1000));
+      var sc = layout === 'tall' ? Math.max(0.3, Math.min(1.05, 5.2 / bp.depth)) * Math.min(1, H / 820) : Math.max(0.4, Math.min(2.2, 8.5 / bp.depth)) * Math.max(0.6, Math.min(1.2, H / 1000));
       var right = project(p[0] + hd[0], hc, p[1] + hd[1]);
       var flip = right && right.x < bp.x ? -1 : 1;
       var roll = Math.atan2(hp - hq, 0.3) * 57 * 1.6 + turn;
@@ -323,7 +323,7 @@
       // On phones only the current pair and the nearest harbours show; the rest would crowd the headline.
       var id = el.dataset.harbour, busy = id === state.from || id === state.to;
       // Phones: only the current pair and nearby harbours. Wide screens: nothing behind the headline column.
-      var hide = !busy && ((layout === 'tall' && q.depth > 10.5) || (layout === 'wide' && q.x < W * 0.5));
+      var hide = !busy && ((layout === 'tall' && (q.depth > 10.5 || q.y < H * 0.72)) || (layout === 'wide' && q.x < W * 0.5));
       el.style.opacity = hide ? '0' : '';
       el.style.pointerEvents = el.style.opacity === '0' ? 'none' : '';
       el.style.zIndex = String(100 - Math.round(q.depth));
@@ -383,5 +383,9 @@
     quality: function () { return tierName; }
   };
   if (reduced) { state.routeA = 1; draw(1.5); }
-  else if (new URLSearchParams(location.search).get('clock') !== 'manual') start();
+  else if (new URLSearchParams(location.search).get('clock') !== 'manual') {
+    // Let the page's text and buttons become interactive first; the static sea shows until the first frame.
+    var go = function () { (window.requestIdleCallback || function (f) { return setTimeout(f, 60); })(start, { timeout: 900 }); };
+    if (document.readyState === 'complete') go(); else addEventListener('load', go, { once: true });
+  }
 })();

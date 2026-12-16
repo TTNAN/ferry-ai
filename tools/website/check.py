@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DIST = os.path.join(ROOT, 'apps/website/dist')
 SHOTS = sys.argv[sys.argv.index('--shots') + 1] if '--shots' in sys.argv else '/tmp/site-shots'
-WIDTHS = [320, 375, 390, 430, 768, 1024, 1280, 1440, 1920]
+WIDTHS = [320, 375, 390, 430, 768, 1024, 1280, 1440, 1920, 2560]
 PAGES = ['/', '/zh/', '/install/', '/zh/docs/', '/privacy/', '/zh/platforms/', '/faq/', '/changelog/', '/404.html']
 
 
