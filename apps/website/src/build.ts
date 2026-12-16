@@ -58,7 +58,7 @@ ${lang === 'zh' && page.path === '' ? '<script>if(location.hash==="#en")location
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
 <link rel="apple-touch-icon" href="/icon-180.png">
-<meta name="theme-color" content="#f5f7fb">
+<meta name="theme-color" content="#edf3f5">
 <meta name="color-scheme" content="light dark">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Ferry 渡">

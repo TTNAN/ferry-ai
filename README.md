@@ -23,6 +23,8 @@
 
 <p align="center"><img src="docs/images/preview.webp" alt="Ferry 弹窗：选择目标、迁移进度、回执" width="100%"></p>
 
+<p align="center"><img src="docs/images/transfer-zh.gif" alt="Ferry 迁移动画：读取、打包、打开目标、放入附件、确认，最后给出回执" width="360"></p>
+
 ## 它能做什么
 
 - **一键迁移**：在 AI 对话页点帆船图标，选目标，点“在 X 中继续”。Ferry 读取完整对话，打开目标网站的新对话，放入存档附件和一段引导语，由你检查后发送。也可以用快捷键 `Alt+Shift+F` 或右键菜单。

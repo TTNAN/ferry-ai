@@ -23,6 +23,8 @@ Processed locally · No Ferry servers · You press send · Website [ferry.lovie.
 
 <p align="center"><img src="docs/images/preview.webp" alt="The Ferry popup: pick a target, progress, receipt" width="100%"></p>
 
+<p align="center"><img src="docs/images/transfer-en.gif" alt="Ferry transfer animation: read, pack, open the target, place files, confirm, then the receipt" width="360"></p>
+
 ## What it does
 
 - **One-click transfer**: on an AI chat, click the sailboat, pick a target, press "Continue in …". Ferry reads the whole chat, opens a new chat on the target, and places the archive file plus a short prompt. You review and send. Also on `Alt+Shift+F` and the right-click menu.
