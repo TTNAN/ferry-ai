@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/TTNAN/ferry-ai/releases"><img src="https://img.shields.io/github/v/release/TTNAN/ferry-ai?include_prereleases&label=download&color=0f9f91" alt="Release"></a>
+  <a href="https://github.com/TTNAN/ferry-ai/releases"><img src="https://img.shields.io/github/v/release/TTNAN/ferry-ai?label=download&color=0f9f91" alt="Release"></a>
   <img src="https://img.shields.io/badge/Chrome%20%C2%B7%20Edge%20%C2%B7%20Firefox-0b7f74" alt="Chrome · Edge · Firefox">
   <img src="https://img.shields.io/badge/processed%20locally-no%20Ferry%20servers-2dd4bf" alt="Processed locally · No Ferry servers">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-6b7280" alt="GPL-3.0"></a>
@@ -15,7 +15,7 @@
 
 **Take this chat to another AI.**
 
-> The code here is the **0.3 preview** (the extension shows 0.3.0 Preview). The stable download in Releases is still v0.1.0. Signed-in testing on all eight platforms is in progress; the receipt is the source of truth for attachments.
+> Latest version: **v0.3.0**. Download the Chrome, Edge and Firefox packages from [Releases](https://github.com/TTNAN/ferry-ai/releases/latest). The receipt is the source of truth for attachments.
 
 Take an ongoing conversation to another AI with its messages, files and context, and continue where you left off. Ferry is an open-source browser extension for ChatGPT, Claude, Gemini, DeepSeek, Kimi, Doubao, Yuanbao and Grok.
 

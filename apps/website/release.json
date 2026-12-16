@@ -2,13 +2,13 @@
   "_note": "Single source of truth for download links on every page and language. Update with `npm run release:sync` (reads GitHub Releases); never list a version that has no published release.",
   "repo": "https://github.com/TTNAN/ferry-ai",
   "stable": {
-    "version": "0.1.0",
-    "tag": "v0.1.0",
-    "date": "2026-12-08",
+    "version": "0.3.0",
+    "tag": "v0.3.0",
+    "date": "2026-12-16",
     "assets": {
-      "chrome": "ferryextension-0.1.0-chrome.zip",
-      "edge": "ferryextension-0.1.0-edge.zip",
-      "firefox": "ferryextension-0.1.0-firefox.zip"
+      "chrome": "ferryextension-0.3.0-chrome.zip",
+      "edge": "ferryextension-0.3.0-edge.zip",
+      "firefox": "ferryextension-0.3.0-firefox.zip"
     }
   },
   "preview": {

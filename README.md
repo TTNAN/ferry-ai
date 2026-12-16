@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/TTNAN/ferry-ai/releases"><img src="https://img.shields.io/github/v/release/TTNAN/ferry-ai?include_prereleases&label=%E4%B8%8B%E8%BD%BD&color=0f9f91" alt="Release"></a>
+  <a href="https://github.com/TTNAN/ferry-ai/releases"><img src="https://img.shields.io/github/v/release/TTNAN/ferry-ai?label=%E4%B8%8B%E8%BD%BD&color=0f9f91" alt="Release"></a>
   <img src="https://img.shields.io/badge/Chrome%20%C2%B7%20Edge%20%C2%B7%20Firefox-0b7f74" alt="Chrome · Edge · Firefox">
   <img src="https://img.shields.io/badge/%E6%9C%AC%E5%9C%B0%E5%A4%84%E7%90%86-%E6%97%A0%20Ferry%20%E6%9C%8D%E5%8A%A1%E5%99%A8-2dd4bf" alt="本地处理 · 无 Ferry 服务器">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-6b7280" alt="GPL-3.0"></a>
@@ -15,7 +15,7 @@
 
 **把这段对话，渡到另一个 AI。**
 
-> 当前代码是 **0.3 预览版**（扩展里显示 0.3.0 Preview）。Releases 里的稳定版仍是 v0.1.0。八个平台的真实账号实测还在进行，附件是否送到以回执为准。
+> 最新版本 **v0.3.0**，在 [Releases](https://github.com/TTNAN/ferry-ai/releases/latest) 下载 Chrome、Edge、Firefox 安装包。附件是否送到以回执为准。
 
 把正在进行的对话带到另一个 AI：保留消息、附件和上下文，接着刚才的思路继续。Ferry 是一个开源浏览器扩展，支持 ChatGPT、Claude、Gemini、DeepSeek、Kimi、豆包、元宝、Grok 等平台。
 
