@@ -422,3 +422,15 @@ test('recovery: unclaimed jobs resume, claimed ones become "check the tab" (neve
   const r2 = await new JobStore(kv, () => now, ids).recover();
   assert.deepEqual(r2.timedOut, [g.id]);
 });
+
+test('changing to no history revokes old retries and drops live copies at terminal state', async () => {
+  const jobs = new JobStore(memKV(), Date.now, ids);
+  const make = () => jobs.create({ captureId: 'same', sourcePlatform:'kimi', targetPlatform:'claude', snapshot:{text:'private'} });
+  const a = await make(), b = await make();
+  await jobs.cancel(a.id);
+  await jobs.forgetCopies();
+  assert.equal(await jobs.retry(a.id), undefined);
+  assert.ok(await jobs.snapshot(b.id));
+  await jobs.cancel(b.id);
+  assert.equal(await jobs.snapshot(b.id), undefined);
+});

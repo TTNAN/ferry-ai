@@ -171,3 +171,16 @@ test('lifecycle: shared files survive deleting one record and go with the last; 
   assert.deepEqual([inv2.records, inv2.files, inv2.projects, inv2.memory, inv2.presets], [0, 0, 0, 0, 0]);
   assert.equal(await s.meta('schemaVersion'), 2);
 });
+
+test('temporary selection never indexes, changes or removes a saved chat with the same source ID', async () => {
+  const store = new FerryStore(new MemoryBackend());
+  const old = await store.saveCapture(await conv('kimi', 'same'));
+  const draft = await store.stage(await conv('kimi', 'same', { 'secret.txt': 'only here' }, 4), {});
+  assert.notEqual(draft.id, old.id);
+  assert.equal((await store.records()).length, 1);
+  assert.equal((await store.load(draft.id)).messages.length, 4);
+  assert.equal((await store.db.keys('blobs')).length, 0);
+  await store.remove([draft.id]);
+  assert.equal(await store.load(draft.id), undefined);
+  assert.equal((await store.load(old.id)).messages.length, 2);
+});

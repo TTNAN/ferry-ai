@@ -1,6 +1,6 @@
 {
   "name": "@ferry/website",
-  "version": "0.2.0",
+  "version": "0.3.0-dev",
   "private": true,
   "description": "Ferry's website: static, prerendered, bilingual (/ and /zh/). No framework, no tracking.",
   "license": "GPL-3.0-only",

@@ -11,6 +11,7 @@
  * - Every write that touches several collections is one transaction.
  */
 import type { Conversation } from '@ferry/core';
+import { MemoryBackend } from './backend.js';
 import type { Backend } from './backend.js';
 
 export const SCHEMA_VERSION = 2;
@@ -104,7 +105,18 @@ export class FerryStore {
     return all.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   }
 
+  // Selection and length checks use a private, unindexed working copy.
+  // It is keyed independently of any saved or starred conversation.
+  async stage(conv: Conversation, extra: { approxTokens?: number; partial?: boolean }): Promise<HistoryRecord> {
+    const temp = new FerryStore(new MemoryBackend());
+    const record = await temp.saveCapture(conv, extra);
+    record.id = 'draft/' + crypto.randomUUID();
+    await this.db.batch([{ store: 'snapshots', key: record.id, value: { record, conv } }]);
+    return record;
+  }
+
   async record(id: string): Promise<HistoryRecord | undefined> {
+    if (id.startsWith('draft/')) return (await this.db.get<{record: HistoryRecord}>('snapshots', id))?.record;
     return this.db.get<HistoryRecord>('records', id);
   }
 
@@ -163,6 +175,7 @@ export class FerryStore {
 
   /** The full conversation, files included. */
   async load(id: string): Promise<Conversation | undefined> {
+    if (id.startsWith('draft/')) return (await this.db.get<{conv: Conversation}>('snapshots', id))?.conv;
     const snap = await this.db.get<SnapshotRow>('snapshots', id);
     if (!snap) return undefined;
     const files: Record<string, string> = {};

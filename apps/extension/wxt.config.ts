@@ -3,6 +3,7 @@ import { MATCH_PATTERNS } from './lib/platforms';
 
 export default defineConfig({
   manifest: ({ browser }) => ({
+    ...(browser !== "firefox" ? {version_name: "0.3.0 Preview"} : {}),
     name: 'Ferry 渡 · Take this chat to another AI',
     icons: {
       16: 'icon/16.png',

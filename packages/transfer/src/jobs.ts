@@ -334,6 +334,21 @@ export class JobStore<S = unknown> {
     });
   }
 
+  /** Revoke retry permission without interrupting an in-flight delivery. */
+  forgetCopies(captures?: Set<string>): Promise<void> {
+    return this.serial(async () => {
+      const remove: string[] = [];
+      const updates: Record<string, TransferJob> = {};
+      for (const job of await this.list()) {
+        if (captures && !captures.has(job.captureId)) continue;
+        if (TERMINAL.has(job.status)) remove.push(snapKey(job.id));
+        updates[jobKey(job.id)] = { ...job, keepSnapshot: false };
+      }
+      if (Object.keys(updates).length) await this.kv.set(updates);
+      if (remove.length) await this.kv.remove(remove);
+    });
+  }
+
   /** Remove finished jobs older than the retention, with their snapshots. Running jobs are never touched. */
   sweep(retentionMs = JOB_RETENTION_MS, keepAtMost = 30): Promise<string[]> {
     return this.serial(async () => {

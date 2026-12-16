@@ -306,7 +306,8 @@ const actions: Record<string, (el: HTMLElement, ev: Event) => void | Promise<voi
     await startRecord(r.id, target);
   },
   async delete(el) {
-    await store.remove([el.dataset.id!]);
+    const result = await browser.runtime.sendMessage({ type: 'ferry:purge', scope: 'records', ids: [el.dataset.id!] }) as {ok: boolean};
+    if (!result.ok) return toast('bad', state.lang === 'zh' ? '删除失败，请重试' : 'Delete failed. Try again.');
     await refresh();
     toast('ok', t(state.lang, 'deleted'));
   },

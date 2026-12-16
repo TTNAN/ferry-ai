@@ -240,12 +240,13 @@ function specFromQuery(q: URLSearchParams, conv: Conversation): SelectionSpec {
 }
 
 async function renderTransfer(q: URLSearchParams): Promise<string> {
+  if (ui.job) return transferProgress();
   if (!ui.recordId) {
     const tab = q.get('tab');
     if (q.get('record')) ui.recordId = q.get('record');
     else if (tab && !ui.capturing) {
       ui.capturing = true;
-      const r = (await browser.runtime.sendMessage({ type: 'ferry:capture', sourceTabId: Number(tab) })) as { ok: boolean; record?: HistoryRecord; error?: FerryError };
+      const r = (await browser.runtime.sendMessage({ type: 'ferry:capture', sourceTabId: Number(tab), select: true })) as { ok: boolean; record?: HistoryRecord; error?: FerryError };
       if (!r?.ok || !r.record) {
         const e = errorText(r?.error ?? { code: 'CAPTURE_FAILED' }, lang);
         return `<div class="err">${I.alert(16)}<div><b>${esc(e.title)}</b><p>${esc(e.fix)}</p></div></div>`;
@@ -263,7 +264,7 @@ async function renderTransfer(q: URLSearchParams): Promise<string> {
   ui.scan ??= settings.scanBeforeTransfer;
   ui.memorySetId ??= settings.defaultMemorySet;
   ui.intro ??= '';
-  if (ui.job) return transferProgress();
+
   const spec = ui.spec as SelectionSpec;
   const info = lengthInfo(conv);
   const stats = selectionStats(conv, spec);
@@ -903,8 +904,10 @@ root.addEventListener('change', async (ev) => {
     case 's-words': settings = await writeSettings(kv, { customSensitiveWords: v.split(/[,，]/).map((x) => x.trim()).filter(Boolean) }); break;
     case 's-retention': {
       settings = await writeSettings(kv, { retention: v as RetentionPolicy });
-      const removed = await store.applyRetention(settings.retention, new Set(), settings.sessionStart || undefined);
-      if (removed.length) toast(L(`已按新设置清除 ${removed.length} 条`, `Removed ${removed.length} under the new setting`));
+      const result = await browser.runtime.sendMessage({type: 'ferry:retention'}) as {ok: boolean; count: number};
+      if (!result.ok) return toast(L('清理未完成，请重试', 'Cleanup failed. Try again.'), true);
+      const removed = result.count;
+      if (removed) toast(L(`已按新设置清除 ${removed} 条`, `Removed ${removed} under the new setting`));
       break;
     }
     case 'ho-from': if (v) await prefillHandoff(v); break;

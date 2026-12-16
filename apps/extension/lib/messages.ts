@@ -11,7 +11,8 @@ export type ToBackground =
   /** Start a transfer from a saved record (history, selection screen, retry from popup). */
   | { type: 'ferry:start-record'; recordId: string; target: string; selection?: SelectionSpec; redact?: Record<string, unknown>; targetTabId?: number; memorySetId?: string | null; intro?: string }
   /** Read the chat in a tab and only save it (no transfer). */
-  | { type: 'ferry:capture'; sourceTabId: number }
+  | { type: 'ferry:capture'; sourceTabId: number; select?: boolean }
+  | { type: 'ferry:retention' }
   | { type: 'ferry:cancel'; jobId: string }
   | { type: 'ferry:retry'; jobId: string }
   /** From a target page: ask for the job's data (only the tab that job opened gets it, once). */
@@ -68,6 +69,7 @@ export function parseToBackground(m: unknown): ToBackground | null {
       return typeof o.url === 'string' && /^https:\/\/([^/]*(googleusercontent\.com|usercontent\.google\.com)|lh3\.google\.com)\//.test(o.url) ? (o as ToBackground) : null;
     case 'ferry:purge':
       return (o.scope === 'history' || o.scope === 'all' || (o.scope === 'records' && Array.isArray(o.ids) && o.ids.length > 0 && o.ids.every(isStr))) ? (o as ToBackground) : null;
+    case 'ferry:retention':
     case 'ferry:inventory':
     case 'ferry:uncertain':
       return o as ToBackground;

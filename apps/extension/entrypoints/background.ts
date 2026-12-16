@@ -32,6 +32,35 @@ const store = new FerryStore(new IdbBackend());
 const jobs = new JobStore<JobSnapshot>(browser.storage.local as never);
 const kv = browser.storage.local as never;
 
+// Keep ownership across service worker suspension. Tab IDs alone never
+// authorize a transfer. Only the draft's opaque record ID is used to start one.
+const drafts = new Map<number, string>();
+async function leave(tab: number) {
+  const id = drafts.get(tab);
+  if (!id) return;
+  drafts.delete(tab);
+  await store.remove([id]);
+  await browser.storage.local.remove('draftOwner:' + id);
+}
+async function bindDraft(tab: number | undefined, id: string) {
+  if (!id.startsWith('draft/')) return;
+  if (tab === undefined) { await store.remove([id]); return; }
+  await leave(tab);
+  drafts.set(tab, id);
+  await browser.storage.local.set({ ['draftOwner:' + id]: tab });
+  try { await browser.tabs.get(tab); } catch { await leave(tab); }
+}
+async function enforceRetention() {
+  const s = await readSettings(kv);
+  const ids = await store.applyRetention(s.retention, await jobs.busyCaptures(), s.sessionStart || undefined);
+  if (s.retention === 'none' || ids.length) {
+    await jobs.forgetCopies(s.retention === 'none' ? undefined : new Set(ids));
+    const { ferryCurrent } = await browser.storage.local.get('ferryCurrent');
+    if (ids.includes(String(ferryCurrent))) await browser.storage.local.remove('ferryCurrent');
+  }
+  return ids.length;
+}
+
 async function lang(): Promise<Lang> {
   return resolvedLang(await readSettings(kv), browser.i18n?.getUILanguage?.());
 }
@@ -59,6 +88,13 @@ function boot(): Promise<void> {
     try {
       // Captures staged by a content script that the background never picked up (it restarted mid-way).
       const all = await browser.storage.local.get(null);
+      const tabs = await browser.tabs.query({});
+      for (const id of await store.db.keys('snapshots')) {
+        if (!id.startsWith('draft/')) continue;
+        const owner = all['draftOwner:' + id];
+        if (typeof owner === 'number' && tabs.some(t => t.id === owner && t.url?.includes('/app.html#/transfer'))) drafts.set(owner, id);
+        else { await store.remove([id]); await browser.storage.local.remove('draftOwner:' + id); }
+      }
       const stale = Object.keys(all).filter((k) => k.startsWith('ferryStage:'));
       if (stale.length) await browser.storage.local.remove(stale);
       const r = await jobs.recover();
@@ -75,8 +111,7 @@ function boot(): Promise<void> {
       await jobs.sweep(s.retention === 'none' ? 10 * 60_000 : undefined);
     } catch { /* storage hiccup: next boot */ }
     try {
-      const s = await readSettings(kv);
-      await store.applyRetention(s.retention, await jobs.busyCaptures(), s.sessionStart || undefined);
+      await enforceRetention();
     } catch { /* retention retried on the next start */ }
   })();
   return booted;
@@ -97,12 +132,20 @@ export default defineBackground(() => {
   browser.runtime.onStartup?.addListener(async () => {
     await writeSettings(kv, { sessionStart: Date.now() });
     void buildMenus();
-    void boot();
+    await boot();
+    await enforceRetention();
   });
   browser.storage.onChanged.addListener((changes) => {
     if ('ferrySettings' in changes) void buildMenus();
   });
-  browser.tabs.onRemoved.addListener((tabId) => void jobs.onTabClosed(tabId));
+  browser.tabs.onRemoved.addListener(async tabId => {
+    await boot();
+    await leave(tabId);
+    await jobs.onTabClosed(tabId);
+  });
+  browser.tabs.onUpdated.addListener((id, info) => {
+    if (info.url && !info.url.includes('/app.html#/transfer')) void boot().then(() => leave(id));
+  });
 
   browser.contextMenus?.onClicked.addListener((info, tab) => {
     const id = String(info.menuItemId);
@@ -127,7 +170,8 @@ async function handle(msg: ToBackground, tabId: number | undefined): Promise<unk
     case 'ferry:fetch-bytes':
       return fetchBytes(msg.url);
     case 'ferry:capture': {
-      const r = await capture(msg.sourceTabId);
+      const r = await capture(msg.sourceTabId, undefined, msg.select);
+      if (r.ok && msg.select) await bindDraft(tabId, r.record.id);
       return r.ok ? { ok: true, record: r.record, reply: r.reply } : { ok: false, error: r.error };
     }
     case 'ferry:start':
@@ -149,6 +193,7 @@ async function handle(msg: ToBackground, tabId: number | undefined): Promise<unk
       const js = await jobs.list();
       return { ...inv, transfers: js.length, running: js.filter((j) => !TERMINAL.has(j.status)).length };
     }
+    case 'ferry:retention': return { ok: true, count: await enforceRetention() };
     case 'ferry:purge':
       return purge(msg.scope, msg.ids);
     case 'ferry:msg-action': {
@@ -211,7 +256,7 @@ async function buildMenus() {
 }
 
 /** Ask the source tab to read its chat, then move the staged capture into IndexedDB. */
-async function capture(tabId: number, announce?: { to: string }): Promise<{ ok: true; record: HistoryRecord; reply: CaptureReply } | { ok: false; error: FerryError }> {
+async function capture(tabId: number, announce?: { to: string }, select = false): Promise<{ ok: true; record: HistoryRecord; reply: CaptureReply } | { ok: false; error: FerryError }> {
   let reply: CaptureReply;
   try {
     reply = (await browser.tabs.sendMessage(tabId, { type: 'ferry:take-away', announce })) as CaptureReply;
@@ -224,7 +269,11 @@ async function capture(tabId: number, announce?: { to: string }): Promise<{ ok: 
   await browser.storage.local.remove(reply.stageKey);
   if (!conv) return { ok: false, error: { code: 'CAPTURE_FAILED', detail: 'staged capture missing' } };
   try {
-    const record = await store.saveCapture(conv, { approxTokens: reply.approxTokens, partial: reply.partial });
+    const extra = { approxTokens: reply.approxTokens, partial: reply.partial };
+    if ((announce || select) && (await readSettings(kv)).retention === 'none') {
+      return { ok: true, record: await store.stage(conv, extra), reply };
+    }
+    const record = await store.saveCapture(conv, extra);
     await browser.storage.local.set({ ferryCurrent: record.id });
     return { ok: true, record, reply };
   } catch (e) {
@@ -238,6 +287,7 @@ async function capture(tabId: number, announce?: { to: string }): Promise<{ ok: 
  * entry point goes through one check.
  */
 async function startFromTab(tabId: number, target: string, selection?: SelectionSpec, skipLengthCheck = false) {
+  await boot();
   const c = await capture(tabId, { to: target });
   if (!c.ok) return c;
   const settings = await readSettings(kv);
@@ -254,9 +304,12 @@ async function startFromTab(tabId: number, target: string, selection?: Selection
 async function openLengthCheck(recordId: string, target: string) {
   const url = browser.runtime.getURL(`/app.html#/transfer?record=${encodeURIComponent(recordId)}&target=${encodeURIComponent(target)}` as never);
   try {
-    await browser.windows.create({ url, type: 'popup', width: 440, height: 720 });
+    const win = await browser.windows.create({ url, type: 'popup', width: 440, height: 720 });
+    const tab = win.tabs?.[0] ?? (await browser.tabs.query({windowId: win.id}))[0];
+    await bindDraft(tab?.id, recordId);
   } catch {
-    await browser.tabs.create({ url });
+    const tab = await browser.tabs.create({ url });
+    await bindDraft(tab.id, recordId);
   }
 }
 
@@ -304,11 +357,15 @@ async function startRecord(msg: Extract<ToBackground, { type: 'ferry:start-recor
     attachmentCount: conv.messages.reduce((n, m) => n + m.attachments.length, 0),
     status: 'packing',
     // "Keep no history": the frozen copy lives only while this transfer runs.
-    keepSnapshot: settings.retention !== 'none',
+    keepSnapshot: settings.retention !== 'none' && !record.id.startsWith('draft/'),
   });
   await writeSettings(kv, { recentTargets: pushRecent(settings.recentTargets, p.id) });
   // "Keep no history": the job holds its own frozen copy, so the record can go now.
-  if (settings.retention === 'none') await store.remove([record.id]).catch(() => undefined);
+  if (record.id.startsWith('draft/')) {
+    await store.remove([record.id]);
+    await browser.storage.local.remove('draftOwner:' + record.id);
+    for (const [tab, id] of drafts) if (id === record.id) drafts.delete(tab);
+  }
   void runDelivery(job, msg.targetTabId);
   return { ok: true, jobId: job.id, tokens: conversationTokens(conv) };
 }
@@ -400,10 +457,10 @@ async function purge(scope: 'history' | 'records' | 'all', ids?: string[]) {
   else if (scope === 'history') await store.clearHistory();
   else await store.wipeAll();
   const all = await browser.storage.local.get(null);
-  const extra = Object.keys(all).filter((k) => k.startsWith('ferryStage:') || (scope !== 'records' && (k === 'ferryCurrent' || k === 'ferryConversation' || k === 'ferryHistory')));
+  const extra = Object.keys(all).filter((k) => (scope !== 'records' && (k.startsWith('ferryStage:') || k.startsWith('draftOwner:'))) || (scope !== 'records' && (k === 'ferryCurrent' || k === 'ferryConversation' || k === 'ferryHistory')));
   if (scope === 'records' && ids!.includes((all.ferryCurrent as string) ?? '')) extra.push('ferryCurrent');
   if (scope === 'all') extra.push('ferrySettings');
   if (extra.length) await browser.storage.local.remove(extra);
-  try { await browser.storage.session?.clear(); } catch { /* not available (Firefox MV2) */ }
+  if (scope !== 'records') drafts.clear();
   return { ok: true, removedTransfers: r.removed.length, cancelled: r.cancelled.length };
 }

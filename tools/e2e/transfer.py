@@ -309,6 +309,21 @@ def run():
         print('[e2e] section 6c', flush=True)
         # 6c. "Keep no history": the transfer works, then no conversation copy is left anywhere.
         sw.evaluate("async () => { const k = 'ferrySettings'; const cur = (await chrome.storage.local.get(k))[k] || {}; await chrome.storage.local.set({[k]: {...cur, retention: 'none'}}); }")
+        send({'type':'ferry:retention'})
+        R['no_retries'] = ctl.evaluate("async () => !Object.keys(await chrome.storage.local.get(null)).some(k => k.startsWith('ferrySnap:'))")
+        big = open_src('https://yuanbao.tencent.com/chat/long')
+        pending = send({'type':'ferry:start', 'sourceTabId':tab_id(big.url), 'target':'chatgpt'})
+        key = pending['recordId']
+        check_window = next(x for x in ctx.pages if '#/transfer' in x.url)
+        check_window.locator('.banner').first.wait_for(timeout=12000)
+        check_window.close()
+        ctl.wait_for_function("""async key => {
+          const db = await new Promise(ok => { const o = indexedDB.open('ferry'); o.onsuccess = () => ok(o.result) });
+          const missing = await new Promise(ok => { const q = db.transaction('snapshots').objectStore('snapshots').get(key); q.onsuccess = () => ok(!q.result) });
+          db.close(); return missing;
+        }""", arg=key, timeout=8000)
+        R['draft_clean'] = key.startswith('draft/')
+        big.close()
         nh = open_src('https://yuanbao.tencent.com/chat/c1')
         s = send({'type': 'ferry:start', 'sourceTabId': tab_id('https://yuanbao.tencent.com/chat/c1'), 'target': 'deepseek'})
         jn = wait_job(s.get('jobId'))
@@ -385,6 +400,8 @@ if __name__ == '__main__':
     check(c['status'] == 'cancelled' and c['after_late_report'] == 'cancelled' and c['claim'].get('code') == 'TRANSFER_CANCELLED', 'a cancelled transfer stays cancelled: the page is refused and a late report changes nothing')
     nh = out['no_history']
     check(nh['status'] == 'ready' and not nh['snapshot_left'] and nh['stages_left'] == 0 and not nh['record_left'], 'with "keep no history" the transfer works and no copy of the chat is left behind')
+    check(out['no_retries'], 'no history disables retries of older transfers')
+    check(out['draft_clean'], 'closing the length check deletes the temporary unindexed conversation')
     ap = out['after_purge']
     check(out['purge'].get('ok') and ap['snapshots'] == 0 and ap['records'] == 0 and ap['idbSnapshots'] == 0 and ap['blobs'] == 0 and ap['search'] == 0 and ap['projects'] >= 1, 'clearing history leaves no record, text, file, search entry or transfer copy, and keeps projects (%s)' % ap)
     sys.exit(0 if ok else 1)
