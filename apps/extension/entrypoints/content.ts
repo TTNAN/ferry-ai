@@ -4,6 +4,8 @@ import { type AttachmentRef, buildPreservationReport, pickFileInput, type Conver
 import { deliver, TransferCancelled, reportCounts, reportOutcome, errorText, toFerryError, conversationTokens, type DeliveryHooks, type UploadOutcome, type VerifyOutcome, type TransferReport } from '@ferry/transfer';
 import { parseToContent, type CaptureReply, type DeliverReply } from '../lib/messages';
 import { readSettings, resolvedLang, writeSettings } from '../lib/settings';
+import { mountMessageButtons } from '../lib/msg-buttons';
+import { platformByUrl } from '../lib/platforms';
 import type { JobSnapshot } from './background';
 import * as chatgpt from '@ferry/adapter-chatgpt';
 import * as claude from '@ferry/adapter-claude';
@@ -49,6 +51,7 @@ export default defineContentScript({
       if (msg.type === 'ferry:abort') { controllers.get(msg.jobId)?.abort(); return Promise.resolve({ ok: true }); }
       return undefined;
     });
+    void startMessageButtons();
   },
 });
 
@@ -704,4 +707,26 @@ async function placeText(text: string): Promise<{ placed: boolean; draftKept?: b
   const after = (el.innerText ?? '').replace(/\s+/g, ' ');
   const probe = text.slice(0, 40).replace(/\s+/g, ' ');
   return { placed: ok && after.includes(probe.trim()), draftKept: Boolean(draft) };
+}
+
+
+/** Per-message buttons (Settings → "Ferry buttons on the page"); top frame only, supported chat pages only. */
+async function startMessageButtons() {
+  if (window.top !== window) return;
+  const p = platformByUrl(location.href);
+  if (!p) return;
+  const settings = await readSettings(browser.storage.local as never);
+  if (!settings.messageButtons) return;
+  const zh = resolvedLang(settings, browser.i18n?.getUILanguage?.()) === 'zh';
+  mountMessageButtons(p.id, {
+    button: 'Ferry',
+    from: zh ? '从这里开始迁移' : 'Transfer from here',
+    only: zh ? '仅迁移此条消息' : 'Transfer only this message',
+    add: zh ? '添加到选择列表' : 'Add to selection',
+    added: (n) => (zh ? `从选择列表移除（已选 ${n}）` : `Remove from selection (${n} picked)`),
+    go: (n) => (zh ? `迁移已选的 ${n} 条` : `Transfer the ${n} picked`),
+    project: zh ? '添加到项目' : 'Add to a project',
+  }, (action, index, picked) => {
+    void browser.runtime.sendMessage({ type: 'ferry:msg-action', action, index, picked }).catch(() => undefined);
+  });
 }

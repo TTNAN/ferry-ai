@@ -13,6 +13,8 @@ import { readSettings, writeSettings, orderTargets, defaultTarget, resolvedLang,
 import { platformById } from '../../lib/platforms';
 import { fmtSize, fmtTokens } from '../../lib/estimate';
 import type { Lang } from '../../lib/strings';
+import { FerryRoute } from '../../lib/ui/route';
+import { LOCAL_ORIGINS, localEndpoint, listModels, summarise, summaryPrompt } from '../../lib/summary';
 
 const root = document.getElementById('app')!;
 const kv = browser.storage.local as never;
@@ -33,7 +35,7 @@ let routeKey = '';
 function parseRoute(): { route: Route; q: URLSearchParams } {
   const h = location.hash.replace(/^#\/?/, '');
   const [path, query] = h.split('?');
-  const route = (['history', 'transfer', 'view', 'viewer', 'projects', 'memory', 'presets', 'settings', 'tools'].includes(path) ? path : 'history') as Route;
+  const route = (['history', 'transfer', 'view', 'viewer', 'projects', 'memory', 'presets', 'settings', 'tools', 'welcome'].includes(path) ? path : 'history') as Route;
   return { route, q: new URLSearchParams(query ?? '') };
 }
 
@@ -64,17 +66,18 @@ async function copy(text: string) {
   toast(L('已复制', 'Copied'));
 }
 
-const frame = (route: Route, body: string) =>
-  `<div class="ferry app" data-theme="${settings.theme}" lang="${lang === 'zh' ? 'zh-CN' : 'en'}">${nav(route, lang, version)}<main class="main" id="main" tabindex="-1">${body}</main></div>`;
+const frame = (route: Route, body: string) => route === 'welcome'
+  ? `<div class="ferry app welcome-app" data-theme="${settings.theme}" lang="${lang === 'zh' ? 'zh-CN' : 'en'}"><main class="main wl-main" id="main" tabindex="-1">${body}</main></div>`
+  : `<div class="ferry app" data-theme="${settings.theme}" lang="${lang === 'zh' ? 'zh-CN' : 'en'}">${nav(route, lang, version)}<main class="main" id="main" tabindex="-1">${body}</main></div>`;
 
 async function render() {
   const { route, q } = parseRoute();
   const key = `${route}?${q.toString()}`;
   if (key !== routeKey) { ui = {}; routeKey = key; }
-  document.title = `Ferry · ${({ history: L('历史', 'History'), transfer: L('迁移', 'Transfer'), view: L('对话', 'Conversation'), viewer: L('存档阅读器', 'Archive viewer'), projects: L('项目空间', 'Projects'), memory: L('记忆', 'Memory'), presets: L('迁移预设', 'Presets'), settings: L('设置', 'Settings'), tools: L('导入与交接', 'Import & handoff') } as Record<Route, string>)[route]}`;
+  document.title = `Ferry · ${({ history: L('历史', 'History'), transfer: L('迁移', 'Transfer'), view: L('对话', 'Conversation'), viewer: L('存档阅读器', 'Archive viewer'), projects: L('项目空间', 'Projects'), memory: L('记忆', 'Memory'), presets: L('迁移预设', 'Presets'), settings: L('设置', 'Settings'), tools: L('导入与交接', 'Import & handoff'), welcome: L('欢迎', 'Welcome') } as Record<Route, string>)[route]}`;
   let body = '';
   try {
-    body = await ({ history: renderHistory, transfer: renderTransfer, view: renderView, viewer: renderViewer, projects: renderProjects, memory: renderMemory, presets: renderPresets, settings: renderSettings, tools: renderTools } as Record<Route, (q: URLSearchParams) => Promise<string>>)[route](q);
+    body = await ({ history: renderHistory, transfer: renderTransfer, view: renderView, viewer: renderViewer, projects: renderProjects, memory: renderMemory, presets: renderPresets, settings: renderSettings, tools: renderTools, welcome: renderWelcome } as Record<Route, (q: URLSearchParams) => Promise<string>>)[route](q);
   } catch (e) {
     const fe = errorText({ code: 'UNKNOWN', detail: String(e) }, lang);
     body = `<div class="err">${I.alert(16)}<div><b>${esc(fe.title)}</b><p>${esc(fe.fix)}</p><code>${esc(fe.detail ?? '')}</code></div></div>`;
@@ -91,6 +94,60 @@ async function render() {
 
 function afterRender(route: Route) {
   if (route === 'transfer' && ui.job) mountRoute();
+  if (route === 'welcome') mountWelcome();
+}
+
+// ---------------------------------------------------------------- first run (3 steps, skippable)
+
+let wlRoute: FerryRoute | null = null;
+let wlTimers: ReturnType<typeof setTimeout>[] = [];
+async function renderWelcome(): Promise<string> {
+  ui.step ??= 0;
+  const step = ui.step as number;
+  const dots = `<ol class="wl-dots" aria-label="${esc(L('步骤', 'Steps'))}">${[0, 1, 2].map((i) => `<li class="${i === step ? 'on' : i < step ? 'past' : ''}" aria-current="${i === step ? 'step' : 'false'}"></li>`).join('')}</ol>`;
+  const skip = `<button class="link" data-act="wl-skip">${esc(L('跳过', 'Skip'))}</button>`;
+  const order = orderTargets(settings);
+  let body = '';
+  if (step === 0) body = `<div class="wl-sail" aria-hidden="true">${I.sail(54)}</div>
+    <h1>${esc(L('欢迎使用 Ferry 渡', 'Welcome to Ferry'))}</h1>
+    <p class="wl-lede">${esc(L('把正在进行的 AI 对话带到另一个 AI：消息、附件和上下文一起走，接着刚才的思路继续。', 'Take a conversation to another AI with its messages, files and context, and pick up where you left off.'))}</p>
+    <ul class="wl-points"><li>${esc(L('在你的浏览器里本地处理，没有 Ferry 服务器和账号', 'Processed in your browser: no Ferry servers, no account'))}</li><li>${esc(L('每次迁移都有回执，写清楚什么带到了、什么没带到', 'Every transfer comes with a receipt of what made it and what did not'))}</li><li>${esc(L('Ferry 从不替你点发送', 'Ferry never presses send for you'))}</li></ul>`;
+  else if (step === 1) body = `<h1>${esc(L('你常用哪些 AI？', 'Which AIs do you use?'))}</h1>
+    <p class="wl-lede">${esc(L('选中的会固定在弹窗最前面，第一个是默认目标。之后可以在设置里改。', 'The ones you pick are pinned first in the popup; the first is the default target. Change it any time in Settings.'))}</p>
+    <div class="wl-grid">${order.map((id) => { const on = settings.pinned.includes(id); return `<button class="wl-pf${on ? ' on' : ''}" data-act="wl-pin" data-id="${id}" aria-pressed="${on}">${logo(id, 28)}<span>${esc(pname(id, lang))}</span>${on && settings.pinned[0] === id ? `<span class="chip ok">${esc(L('默认', 'Default'))}</span>` : ''}</button>`; }).join('')}</div>`;
+  else body = `<h1>${esc(L('试一次迁移', 'Try a transfer'))}</h1>
+    <p class="wl-lede">${esc(L('这是本地模拟，不打开任何网站。真实迁移时，进度和这里一样跟着真实步骤走。', 'This is a local simulation; no site is opened. In a real transfer the progress follows the real steps, just like here.'))}</p>
+    <div class="wl-demo"><div data-wl-route></div><ol class="wl-steps" data-wl-steps>${[L('读取对话', 'Read the chat'), L('打包存档和附件', 'Pack the archive and files'), L('打开目标页面', 'Open the target'), L('放入附件和引导语', 'Place the file and prompt'), L('等你检查后自己发送', 'Wait for you to review and send')].map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
+    <button class="btn" data-act="wl-play">${esc(L('播放演示', 'Play the demo'))}</button></div>
+    <ul class="wl-points small"><li>${esc(L('目标网站可能在附件放入的那一刻就开始上传，即使你还没发送。', 'A target site may start uploading a file the moment it is attached, before you send.'))}</li><li>${esc(L('“页面上显示了附件”不等于“AI 已经读懂了”，看它的回复才知道。', '"The page shows the file" is not "the AI has read it"; its reply tells you.'))}</li></ul>`;
+  return `<section class="wl" aria-labelledby="wl-h">${dots}<div class="wl-card" id="wl-h">${body}</div>
+    <div class="wl-acts">${step > 0 ? `<button class="btn ghost" data-act="wl-back">${esc(L('上一步', 'Back'))}</button>` : skip}<button class="btn primary" data-act="wl-next">${esc(step === 2 ? L('开始使用', 'Start using Ferry') : L('下一步', 'Next'))}</button></div></section>`;
+}
+function mountWelcome() {
+  const host = root.querySelector('[data-wl-route]');
+  if (!host) { wlRoute?.destroy(); wlRoute = null; return; }
+  const pins = settings.pinned.length ? settings.pinned : orderTargets(settings);
+  const to = pins[0] === 'chatgpt' ? (pins[1] ?? 'claude') : pins[0];
+  wlRoute?.destroy();
+  wlRoute = new FerryRoute({ icon: '/platforms/chatgpt.png', name: 'ChatGPT' }, { icon: `/platforms/${to}.png`, name: pname(to, lang) });
+  host.appendChild(wlRoute.el);
+}
+async function finishWelcome() {
+  wlTimers.forEach(clearTimeout); wlTimers = [];
+  settings = await writeSettings(kv, { onboarded: true });
+  location.hash = '#/history';
+}
+
+// ---------------------------------------------------------------- uncertain transfers after a restart
+
+async function uncertainBanner(): Promise<string> {
+  const list = (await browser.runtime.sendMessage({ type: 'ferry:uncertain' }).catch(() => [])) as Array<{ id: string; from: string; to: string; title: string | null }>;
+  if (!Array.isArray(list) || !list.length) return '';
+  return `<section class="uncertain rise" role="status"><b>${esc(L('需要你确认的迁移', 'Transfers to confirm'))}</b>
+    <p class="faint">${esc(L('浏览器在迁移途中重启了，Ferry 不知道这些内容有没有放进目标页面。为避免重复上传，不会自动重试。请看一眼目标标签页再选。', 'The browser restarted mid-transfer, so Ferry cannot tell whether these reached the target page. To avoid uploading twice it will not retry by itself. Check the target tab, then choose.'))}</p>
+    <ul>${list.map((j) => `<li>${logo(j.from, 18)}<span class="faint">→</span>${logo(j.to, 18)}<span class="u-t">${esc(j.title ?? L('未命名对话', 'Untitled chat'))}</span>
+      <button class="btn sm" data-act="u-arrived" data-id="${esc(j.id)}">${esc(L('已经放进去了', 'It arrived'))}</button>
+      <button class="btn sm ghost" data-act="u-retry" data-id="${esc(j.id)}">${esc(L('没有，重新迁移', 'It did not, retry'))}</button></li>`).join('')}</ul></section>`;
 }
 
 // ---------------------------------------------------------------- history
@@ -120,6 +177,7 @@ async function renderHistory(): Promise<string> {
       <label class="ck"><input type="checkbox" data-input="f-star" ${f.starred ? 'checked' : ''}>${esc(L('已收藏', 'Starred'))}</label>
       <input class="input tag-in" data-input="f-tag" placeholder="${esc(L('标签', 'Tag'))}" value="${esc(f.tag ?? '')}">
     </div>
+    ${await uncertainBanner()}
     ${sel.size ? `<div class="bulk rise"><span>${esc(L(`已选 ${sel.size} 条`, `${sel.size} selected`))}</span>
       <select data-input="bulk-project"><option value="">${esc(L('加入项目…', 'Add to project…'))}</option>${projects.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>
       <button class="btn sm" data-act="bulk-tag">${esc(L('加标签', 'Tag'))}</button>
@@ -157,12 +215,29 @@ async function renderView(q: URLSearchParams): Promise<string> {
         <label class="fld">${esc(L('标签（逗号分隔）', 'Tags (comma separated)'))}<input class="input" data-input="rec-tags" data-id="${esc(rec.id)}" value="${esc((rec.tags ?? []).join(', '))}"></label>
         <h3>${esc(L('导出为', 'Export as'))}</h3>
         <div class="chips">${['zip', 'lite', 'md', 'json', 'txt', 'html'].map((f) => `<button class="btn sm" data-act="export-fmt" data-id="${esc(rec.id)}" data-fmt="${f}">${f === 'lite' ? esc(L('精简 zip', 'Lite zip')) : f.toUpperCase()}</button>`).join('')}</div>
+        ${settings.localSummary.enabled ? `<h3>${esc(L('本地摘要', 'Local summary'))}</h3>
+          <p class="hint faint">${esc(L(`由本机的 ${settings.localSummary.model} 生成，只发往 ${settings.localSummary.endpoint}。摘要可能遗漏细节，原对话不变。`, `Written by ${settings.localSummary.model} on this computer; sent only to ${settings.localSummary.endpoint}. It can miss details; the original is unchanged.`))}</p>
+          ${ui.sumText !== undefined ? `<textarea class="input sum-t" data-input="sum-text" rows="10">${esc(ui.sumText)}</textarea><div class="chips"><button class="btn sm" data-act="sum-copy">${I.copy(14)}${esc(L('复制', 'Copy'))}</button><button class="btn sm ghost" data-act="sum-run" data-id="${esc(rec.id)}">${esc(L('重新生成', 'Write again'))}</button></div>` : `<button class="btn sm" data-act="sum-run" data-id="${esc(rec.id)}" ${ui.sumBusy ? 'disabled' : ''}>${esc(ui.sumBusy ? L('正在本机生成…', 'Writing locally…') : L('生成交接摘要', 'Write a handoff summary'))}</button>`}
+          ${ui.sumErr ? `<p class="hint bad-t">${esc(L('生成失败：', 'Failed: '))}${esc(ui.sumErr)}</p>` : ''}` : ''}
         ${receipt ? `<h3>${esc(L('上次迁移回执', 'Last transfer receipt'))}</h3>${receipt}` : ''}
       </aside>
     </div>`;
 }
 
 // ---------------------------------------------------------------- transfer check (selection, length, privacy)
+
+/** A per-message button opens this page with ?from=N, ?only=N or ?pick=a,b (1-based, in the page's order). */
+function specFromQuery(q: URLSearchParams, conv: Conversation): SelectionSpec {
+  const base = { roles: 'both', attachments: true, branches: true, compact: 'full' } as const;
+  const n = conv.messages.length;
+  const num = (v: string | null) => { const x = Number(v); return Number.isInteger(x) && x >= 1 && x <= n ? x : null; };
+  const from = num(q.get('from')), only = num(q.get('only'));
+  if (from) return { ...base, mode: 'from', from } as SelectionSpec;
+  if (only) return { ...base, mode: 'range', from: only, to: only } as SelectionSpec;
+  const pick = (q.get('pick') ?? '').split(',').map(num).filter((x): x is number => x !== null);
+  if (pick.length) return { ...base, mode: 'pick', pick: pick.map((i) => conv.messages[i - 1].id) } as SelectionSpec;
+  return { ...base, mode: 'all' } as SelectionSpec;
+}
 
 async function renderTransfer(q: URLSearchParams): Promise<string> {
   if (!ui.recordId) {
@@ -183,7 +258,7 @@ async function renderTransfer(q: URLSearchParams): Promise<string> {
   if (!rec || !conv) return `<div class="empty">${I.alert(28)}<p>${esc(L('找不到这段对话。回到 AI 页面重新打开 Ferry。', 'Could not find this chat. Go back to the AI page and open Ferry again.'))}</p></div>`;
   ui.conv = conv;
   ui.target ??= q.get('target') && platformById(q.get('target')) ? q.get('target') : defaultTarget(settings, rec.platform);
-  ui.spec ??= { mode: 'all', roles: 'both', attachments: true, branches: true, compact: 'full' } as SelectionSpec;
+  ui.spec ??= specFromQuery(q, conv);
   ui.decisions ??= {};
   ui.scan ??= settings.scanBeforeTransfer;
   ui.memorySetId ??= settings.defaultMemorySet;
@@ -473,6 +548,18 @@ async function renderSettings(): Promise<string> {
       <label class="fld">${esc(L('自定义敏感词（逗号分隔）', 'Custom sensitive words (comma separated)'))}<input class="input" data-input="s-words" value="${esc(s.customSensitiveWords.join(', '))}"></label>
       <label class="ck"><input type="checkbox" data-input="s-raw" ${s.includeRawOnPlace ? 'checked' : ''}>${esc(L('放入目标时附带平台原始响应（默认关闭：可能含界面上没显示的字段）', 'Include the platform\'s raw responses when placing (off by default: they may hold fields the chat never showed)'))}</label>
     </section>
+    <section class="panel"><h3>${esc(L('页面上的 Ferry 按钮', 'Ferry buttons on the page'))}</h3>
+      <label class="ck"><input type="checkbox" data-input="s-msgbtn" ${s.messageButtons ? 'checked' : ''}>${esc(L('鼠标停在一条消息上时显示小帆船按钮：从这里开始迁移、只迁移这一条、加入选择、加入项目', 'Show a small sailboat on a message when you hover it: transfer from here, only this message, add to selection, add to project'))}</label>
+      <p class="hint faint">${esc(L('按钮不改动网站布局，也不拦截输入框的快捷键；关掉后刷新页面即消失。', 'The button does not change the site\'s layout or take over its shortcuts; turn it off and it is gone after a reload.'))}</p>
+    </section>
+    <section class="panel"><h3>${esc(L('本地智能摘要（可选）', 'Local summary (optional)'))}</h3>
+      <p class="hint">${esc(L('用你电脑上运行的模型（Ollama）生成交接摘要。数据只发给你填写的本机地址，不会调用任何外部 API。默认关闭；摘要可能遗漏细节，原始对话始终保留。', 'Write a handoff summary with a model running on your computer (Ollama). Data only goes to the local address you enter; no outside API is ever called. Off by default; a summary can miss details, and the original chat is always kept.'))}</p>
+      <div class="row2"><label class="fld">${esc(L('本机地址', 'Local address'))}<input class="input" data-input="s-sum-endpoint" value="${esc(s.localSummary.endpoint)}"></label>
+      <label class="fld">${esc(L('模型', 'Model'))}${ui.models?.length ? `<select data-input="s-sum-model"><option value="">${esc(L('选择模型', 'Pick a model'))}</option>${(ui.models as string[]).map((m) => `<option ${m === s.localSummary.model ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>` : `<input class="input" data-input="s-sum-model" value="${esc(s.localSummary.model)}" placeholder="llama3.1">`}</label></div>
+      <div class="chips"><button class="btn sm" data-act="s-sum-test">${esc(L('连接并读取模型', 'Connect and list models'))}</button>
+      <label class="ck"><input type="checkbox" data-input="s-sum-enabled" ${s.localSummary.enabled ? 'checked' : ''} ${s.localSummary.model && ui.sumOk ? '' : (s.localSummary.enabled ? '' : 'disabled')}>${esc(L('启用（需先连接成功并选好模型）', 'Enable (connect and pick a model first)'))}</label></div>
+      <p class="hint ${ui.sumOk === false ? 'bad-t' : 'faint'}">${esc(ui.sumMsg ?? (s.localSummary.enabled ? L(`已启用 · ${s.localSummary.model}`, `On · ${s.localSummary.model}`) : L('未设置', 'Not set up')))}</p>
+    </section>
     <section class="panel"><h3>${esc(L('历史与存储', 'History & storage'))}</h3>
       <label class="fld">${esc(L('历史保存', 'Keep history'))}<select data-input="s-retention">${RETENTION_POLICIES.map((r) => `<option value="${r}" ${s.retention === r ? 'selected' : ''}>${esc(ret[r])}</option>`).join('')}</select></label>
       <p class="hint faint">${esc(L('已收藏的记录和正在迁移的记录不会被自动清除。', 'Starred records and records in an ongoing transfer are never removed automatically.'))}</p>
@@ -536,6 +623,60 @@ async function transferAgain(id: string) {
 }
 
 const acts: Record<string, (el: HTMLElement, ev: Event) => unknown> = {
+  async 'wl-next'() { if ((ui.step ?? 0) >= 2) return finishWelcome(); ui.step = (ui.step ?? 0) + 1; void render(); },
+  'wl-back'() { ui.step = Math.max(0, (ui.step ?? 0) - 1); void render(); },
+  'wl-skip'() { return finishWelcome(); },
+  async 'wl-pin'(el) {
+    const id = el.dataset.id!;
+    const pinned = settings.pinned.includes(id) ? settings.pinned.filter((x) => x !== id) : [...settings.pinned, id];
+    settings = await writeSettings(kv, { pinned });
+    void render();
+  },
+  'wl-play'() {
+    if (!wlRoute) return;
+    wlTimers.forEach(clearTimeout); wlTimers = [];
+    const items = Array.from(root.querySelectorAll('[data-wl-steps] li'));
+    const stages = ['capturing', 'packing', 'opening', 'uploading', 'ready'] as const;
+    items.forEach((li) => li.classList.remove('on', 'done'));
+    wlRoute.setStage('pending');
+    stages.forEach((st, i) => wlTimers.push(setTimeout(() => {
+      wlRoute?.setStage(st);
+      items.forEach((li, k) => { li.classList.toggle('done', k < i || st === 'ready'); li.classList.toggle('on', k === i && st !== 'ready'); });
+    }, 300 + i * 900)));
+  },
+  async 'u-arrived'(el) { await browser.runtime.sendMessage({ type: 'ferry:resolve', jobId: el.dataset.id!, arrived: true }); toast(L('已记录：内容已放入，等你发送', 'Noted: it arrived and waits for you to send')); void render(); },
+  async 'u-retry'(el) {
+    const id = el.dataset.id!;
+    await browser.runtime.sendMessage({ type: 'ferry:resolve', jobId: id, arrived: false });
+    await browser.runtime.sendMessage({ type: 'ferry:retry', jobId: id });
+    toast(L('已重新开始迁移', 'Started the transfer again'));
+    void render();
+  },
+  async 's-sum-test'() {
+    const ep = localEndpoint(settings.localSummary.endpoint);
+    if (!ep) { ui.sumOk = false; ui.sumMsg = L('只能填写本机地址（localhost 或 127.0.0.1）。', 'Only a local address works (localhost or 127.0.0.1).'); return render(); }
+    const granted = await browser.permissions.request({ origins: LOCAL_ORIGINS }).catch(() => false);
+    if (!granted) { ui.sumOk = false; ui.sumMsg = L('需要允许 Ferry 访问本机地址才能连接。', 'Ferry needs permission to reach the local address.'); return render(); }
+    try {
+      const models = await listModels(ep);
+      ui.models = models; ui.sumOk = models.length > 0;
+      ui.sumMsg = models.length ? L(`已连接 · 找到 ${models.length} 个模型`, `Connected · ${models.length} models found`) : L('已连接，但还没有下载任何模型（ollama pull 一个模型后再试）。', 'Connected, but no model is installed yet (ollama pull one, then try again).');
+    } catch (e) {
+      ui.sumOk = false; ui.models = undefined;
+      ui.sumMsg = L(`连不上：${String((e as Error).message ?? e)}。确认 Ollama 正在运行，并允许扩展来源（OLLAMA_ORIGINS=chrome-extension://*）。`, `Could not connect: ${String((e as Error).message ?? e)}. Check Ollama is running and allows extension origins (OLLAMA_ORIGINS=chrome-extension://*).`);
+    }
+    void render();
+  },
+  async 'sum-run'(el) {
+    const conv = await store.load(el.dataset.id!);
+    const ep = localEndpoint(settings.localSummary.endpoint);
+    if (!conv || !ep || !settings.localSummary.enabled) return;
+    ui.sumBusy = true; ui.sumText = undefined; ui.sumErr = undefined; void render();
+    try { ui.sumText = await summarise(ep, settings.localSummary.model, summaryPrompt(conv, lang)); }
+    catch (e) { ui.sumErr = String((e as Error).message ?? e); }
+    ui.sumBusy = false; void render();
+  },
+  async 'sum-copy'() { const t = root.querySelector<HTMLTextAreaElement>('[data-input="sum-text"]')?.value ?? ''; await copy(t); },
   select(el) { const s = ui.selected as Set<string>; const id = el.dataset.id!; s.has(id) ? s.delete(id) : s.add(id); void render(); },
   async star(el) { const r = await store.record(el.dataset.id!); if (r) await store.update(r.id, { starred: !r.starred }); void render(); },
   again: (el) => transferAgain(el.dataset.id!),
@@ -755,6 +896,10 @@ root.addEventListener('change', async (ev) => {
     case 's-length': settings = await writeSettings(kv, { lengthCheck: checked }); break;
     case 's-scan': settings = await writeSettings(kv, { scanBeforeTransfer: checked }); break;
     case 's-raw': settings = await writeSettings(kv, { includeRawOnPlace: checked }); break;
+    case 's-msgbtn': settings = await writeSettings(kv, { messageButtons: checked }); break;
+    case 's-sum-endpoint': settings = await writeSettings(kv, { localSummary: { ...settings.localSummary, endpoint: v.trim(), enabled: false } }); ui.sumOk = undefined; ui.models = undefined; ui.sumMsg = undefined; break;
+    case 's-sum-model': settings = await writeSettings(kv, { localSummary: { ...settings.localSummary, model: v.trim() } }); break;
+    case 's-sum-enabled': settings = await writeSettings(kv, { localSummary: { ...settings.localSummary, enabled: checked && !!settings.localSummary.model } }); break;
     case 's-words': settings = await writeSettings(kv, { customSensitiveWords: v.split(/[,，]/).map((x) => x.trim()).filter(Boolean) }); break;
     case 's-retention': {
       settings = await writeSettings(kv, { retention: v as RetentionPolicy });

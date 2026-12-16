@@ -30,6 +30,12 @@ export interface Settings {
   defaultMemorySet: string | null;
   /** When this browser session started (for the "clear when the browser closes" retention). */
   sessionStart: number;
+  /** Small Ferry buttons next to each message on supported sites (hover to see). */
+  messageButtons: boolean;
+  /** Optional local summary through a model on this computer (Ollama). Off until the user sets it up. */
+  localSummary: { enabled: boolean; endpoint: string; model: string };
+  /** The welcome steps were finished or skipped. */
+  onboarded: boolean;
 }
 
 export const DEFAULTS: Settings = {
@@ -45,6 +51,9 @@ export const DEFAULTS: Settings = {
   includeRawOnPlace: false,
   defaultMemorySet: null,
   sessionStart: 0,
+  messageButtons: true,
+  localSummary: { enabled: false, endpoint: 'http://localhost:11434', model: '' },
+  onboarded: false,
 };
 
 export const SETTINGS_KEY = 'ferrySettings';

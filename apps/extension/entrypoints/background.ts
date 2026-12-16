@@ -89,7 +89,11 @@ export default defineBackground(() => {
     return handle(msg, sender.tab?.id).catch((e) => ({ ok: false, error: toFerryError(e) }));
   });
 
-  browser.runtime.onInstalled.addListener(() => { void buildMenus(); void boot(); });
+  browser.runtime.onInstalled.addListener((details) => {
+    void buildMenus(); void boot();
+    // First install: a short, skippable welcome (3 steps) in the extension's own page.
+    if (details?.reason === 'install') void browser.tabs.create({ url: browser.runtime.getURL('/app.html#/welcome' as never) });
+  });
   browser.runtime.onStartup?.addListener(async () => {
     await writeSettings(kv, { sessionStart: Date.now() });
     void buildMenus();
@@ -147,6 +151,36 @@ async function handle(msg: ToBackground, tabId: number | undefined): Promise<unk
     }
     case 'ferry:purge':
       return purge(msg.scope, msg.ids);
+    case 'ferry:msg-action': {
+      if (tabId === undefined) return { ok: false };
+      // Indices come from the page's visible order (0-based); the transfer page maps them onto the captured chat.
+      const q = msg.action === 'from' ? `&from=${msg.index + 1}` : msg.action === 'only' ? `&only=${msg.index + 1}` : msg.action === 'pick-go' ? `&pick=${msg.picked.map((i) => i + 1).join(',')}` : '';
+      if (msg.action === 'project') {
+        const r = await capture(tabId);
+        if (!r.ok) return { ok: false, error: r.error };
+        await browser.tabs.create({ url: browser.runtime.getURL(`/app.html#/view?record=${encodeURIComponent(r.record.id)}` as never) });
+        return { ok: true };
+      }
+      await browser.tabs.create({ url: browser.runtime.getURL(`/app.html#/transfer?tab=${tabId}${q}` as never) });
+      return { ok: true };
+    }
+    case 'ferry:uncertain': {
+      const js = await jobs.list();
+      return js.filter((j) => j.uncertain && j.status === 'failed').map((j) => ({ id: j.id, from: j.sourcePlatform, to: j.targetPlatform, title: j.title ?? null, updatedAt: j.updatedAt, targetTabId: j.targetTabId ?? null }));
+    }
+    case 'ferry:resolve': {
+      // The user looked at the target tab. Never re-run automatically: "arrived" closes it as placed
+      // (with the outcome unconfirmed by Ferry), "did not arrive" leaves a normal retry on the same snapshot.
+      const j = await jobs.get(msg.jobId);
+      if (!j || !j.uncertain) return { ok: false };
+      if (msg.arrived) {
+        await jobs.update(j.id, { uncertain: false, resolution: 'arrived' });
+        await store.markTransferred(j.captureId, j.targetPlatform, 'pending').catch(() => undefined);
+        return { ok: true };
+      }
+      await jobs.update(j.id, { uncertain: false, resolution: 'not-arrived' });
+      return { ok: true, retry: true };
+    }
     case 'ferry:retry': {
       const old = await jobs.get(msg.jobId);
       const job = await jobs.retry(msg.jobId);

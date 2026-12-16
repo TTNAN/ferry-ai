@@ -28,7 +28,12 @@ export type ToBackground =
    */
   | { type: 'ferry:purge'; scope: 'history' | 'records' | 'all'; ids?: string[] }
   /** Count what 'all' would delete, for the confirmation. */
-  | { type: 'ferry:inventory' };
+  | { type: 'ferry:inventory' }
+  /** Transfers whose outcome is unknown after a restart: the user checks the tab and says what happened. */
+  | { type: 'ferry:uncertain' }
+  | { type: 'ferry:resolve'; jobId: string; arrived: boolean }
+  /** From a per-message button: open the transfer page on this tab with that message preselected. */
+  | { type: 'ferry:msg-action'; action: 'from' | 'only' | 'pick-go' | 'project'; index: number; picked: number[] };
 
 export type ToContent =
   | { type: 'ferry:take-away'; announce?: { to: string }; jobId?: string }
@@ -64,7 +69,12 @@ export function parseToBackground(m: unknown): ToBackground | null {
     case 'ferry:purge':
       return (o.scope === 'history' || o.scope === 'all' || (o.scope === 'records' && Array.isArray(o.ids) && o.ids.length > 0 && o.ids.every(isStr))) ? (o as ToBackground) : null;
     case 'ferry:inventory':
+    case 'ferry:uncertain':
       return o as ToBackground;
+    case 'ferry:msg-action':
+      return (o.action === 'from' || o.action === 'only' || o.action === 'pick-go' || o.action === 'project') && isNum(o.index) && Array.isArray(o.picked) && o.picked.every(isNum) ? (o as ToBackground) : null;
+    case 'ferry:resolve':
+      return isStr(o.jobId) && typeof o.arrived === 'boolean' ? (o as ToBackground) : null;
     default:
       return null;
   }

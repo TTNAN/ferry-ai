@@ -60,6 +60,8 @@ export interface TransferJob {
   /** Title and size, for the UI without loading the snapshot. */
   title: string | null;
   messageCount: number;
+  /** After an uncertain restart, what the user found on the target tab (Ferry itself never re-runs it). */
+  resolution?: 'arrived' | 'not-arrived';
   attachmentCount: number;
   /** What the target page reported, once it finished. */
   report?: unknown;

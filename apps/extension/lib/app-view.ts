@@ -16,7 +16,7 @@ export const tx = (lang: Lang) => (zh: string, en: string) => (lang === 'zh' ? z
 export const pname = (id: string | undefined | null, lang: Lang) => (id ? platformById(id)?.name[lang] ?? id : '');
 export const logo = (id: string, size = 20) => `<span class="logo" style="width:${size}px;height:${size}px"><img src="/${esc(platformById(id)?.icon ?? 'icon/48.png')}" alt="" width="${size - 4}" height="${size - 4}"></span>`;
 
-export type Route = 'history' | 'transfer' | 'view' | 'viewer' | 'projects' | 'memory' | 'presets' | 'settings' | 'tools';
+export type Route = 'history' | 'transfer' | 'view' | 'viewer' | 'projects' | 'memory' | 'presets' | 'settings' | 'tools' | 'welcome';
 
 export function nav(route: Route, lang: Lang, version: string): string {
   const L = tx(lang);

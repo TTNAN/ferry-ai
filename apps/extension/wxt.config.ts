@@ -23,6 +23,7 @@ export default defineConfig({
     // Only where AI sites serve files from another domain, so Ferry can carry them
     // (Gemini: uploads and generated files on contribution.usercontent.google.com,
     // images on lh3.googleusercontent.com, which may redirect to lh3.google.com).
+    optional_host_permissions: ['http://localhost/*', 'http://127.0.0.1/*'],
     host_permissions: ['https://*.googleusercontent.com/*', 'https://*.usercontent.google.com/*', 'https://lh3.google.com/*'],
     commands: {
       'ferry-go': {
