@@ -441,3 +441,6 @@ body.home{background:var(--bg)}
   .rl-stops{grid-template-columns:1fr}
   .rl-route{display:none}
 }
+/* dawn arrival: keep the small text readable over the bright sky */
+.sec.end .sub,.sec.end .kicker,.sec.end .dl-l{text-shadow:0 1px 14px rgba(3,8,15,.75),0 0 2px rgba(3,8,15,.5)}
+[data-theme="dark"] .sec.end .sub,.sec.end .sub{color:color-mix(in srgb,var(--tx) 92%,transparent)}

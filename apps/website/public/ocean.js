@@ -84,7 +84,7 @@
       ' vec3 c=mix(hz,top,pow(y,.42));',
       ' float g=exp(-abs(rd.x-.18)*2.2)*exp(-y*9.);',
       ' c+=g*mix(mix(vec3(.05,.16,.2),vec3(.95,.72,.45),uDawn),vec3(1.,.86,.62),uLight)*(.35+.65*max(uDawn,uLight));',
-      ' vec3 md=normalize(vec3(.62,.13,-1.));float mm=max(dot(rd,md),0.);c+=vec3(.8,.88,.92)*smoothstep(.999965,.99999,mm)*1.6*(1.-uLight)*(1.-uDawn);',
+      ' vec3 md=normalize(vec3(.62,.13,-1.));float mm=max(dot(rd,md),0.);',
       ' c+=vec3(.2,.32,.38)*pow(mm,60.)*.10*(1.-uLight);',
       ' return c;}',
       'void main(){',
@@ -291,7 +291,7 @@
     gl.uniform2f(U.uBoat, p[0], p[1]); gl.uniform2f(U.uHead, state.heading[0], state.heading[1]);
     var on = IDS.map(function (id) { return id === state.to ? 1 : id === state.from ? 0.6 : 0; });
     gl.uniform1fv(U.uHarOn, new Float32Array(on));
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (!window.__ferrySkipDraw) gl.drawArrays(gl.TRIANGLES, 0, 3); // recorder fast-forward skips GPU work, state still advances
     placeDom(now, p);
   }
   // The boat sits on the same waves: height under the hull, roll from port/starboard, pitch from bow/stern.
@@ -303,7 +303,7 @@
     var bp = project(p[0], hc, p[1]);
     var turn = Math.abs(state.u - 0.5) < 0.45 ? 0 : 0;
     if (boatEl && bp) {
-      var sc = layout === 'tall' ? Math.max(0.35, Math.min(1.05, 5.2 / bp.depth)) : Math.max(0.4, Math.min(2.2, 8.5 / bp.depth));
+      var sc = layout === 'tall' ? Math.max(0.35, Math.min(1.05, 5.2 / bp.depth)) : Math.max(0.4, Math.min(2.2, 8.5 / bp.depth)) * Math.max(0.6, Math.min(1.2, H / 1000));
       var right = project(p[0] + hd[0], hc, p[1] + hd[1]);
       var flip = right && right.x < bp.x ? -1 : 1;
       var roll = Math.atan2(hp - hq, 0.3) * 57 * 1.6 + turn;
@@ -322,7 +322,9 @@
       el.style.transform = 'translate3d(' + qx.toFixed(1) + 'px,' + q.y.toFixed(1) + 'px,0) scale(' + s.toFixed(3) + ')';
       // On phones only the current pair and the nearest harbours show; the rest would crowd the headline.
       var id = el.dataset.harbour, busy = id === state.from || id === state.to;
-      el.style.opacity = layout === 'tall' && !busy && q.depth > 10.5 ? '0' : '';
+      // Phones: only the current pair and nearby harbours. Wide screens: nothing behind the headline column.
+      var hide = !busy && ((layout === 'tall' && q.depth > 10.5) || (layout === 'wide' && q.x < W * 0.5));
+      el.style.opacity = hide ? '0' : '';
       el.style.pointerEvents = el.style.opacity === '0' ? 'none' : '';
       el.style.zIndex = String(100 - Math.round(q.depth));
     });
