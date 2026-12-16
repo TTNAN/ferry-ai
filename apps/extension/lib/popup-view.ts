@@ -152,17 +152,25 @@ function primary(s: PopupState): string {
 
 function secondary(s: PopupState): string {
   const L = s.lang;
+  const zh = L === 'zh';
   const placeTitle = s.current ? s.current.title ?? t(L, 'untitled') : '';
-  const exportMenu = s.menu === 'export'
-    ? `<div class="menu" role="menu">${(['zip', 'lite', 'md', 'json', 'txt', 'html'] as const).map((f) => `<button role="menuitem" data-act="export" data-fmt="${f}">${esc(t(L, ({ zip: 'exportZip', lite: 'exportLite', md: 'exportMd', json: 'exportJson', txt: 'exportTxt', html: 'exportHtml' } as const)[f]))}</button>`).join('')}<hr><button role="menuitem" data-act="copy">${esc(t(L, 'copyText'))}</button></div>`
+  const item = (act: string, icon: string, label: string, disabled = false, extra = '') => `<button role="menuitem" data-act="${act}" ${extra} ${disabled ? 'disabled' : ''}>${icon}<span>${esc(label)}</span></button>`;
+  // One menu for everything that is not "continue": less on the first screen, nothing removed.
+  const more = s.menu === 'more'
+    ? `<div class="menu more" role="menu">
+        ${item('save', I.save(14), t(L, 'saveLocal'), !s.page || !!s.busy)}
+        ${item('place', I.place(14), placeTitle ? t(L, 'placeWhich', placeTitle) : t(L, 'placeHere'), !s.current || !s.page || !!s.busy)}
+        ${item('view-archive', I.file(14), zh ? '查看存档' : 'Open the archive', !s.current)}
+        ${item('export', I.export(14), zh ? '分享精简副本' : 'Share a compact copy', !s.current, 'data-fmt="lite"')}
+        <div class="menu-h">${esc(zh ? '导出为' : 'Export as')}</div>
+        <div class="menu-grid">${(['zip', 'md', 'json', 'txt', 'html'] as const).map((f) => `<button role="menuitem" data-act="export" data-fmt="${f}" ${!s.current ? 'disabled' : ''}>${f === 'zip' ? 'ZIP' : f === 'md' ? 'MD' : f.toUpperCase()}</button>`).join('')}</div>
+        <hr>${item('copy', I.copy(14), t(L, 'copyText'), !s.current)}
+      </div>`
     : '';
-  return `<section class="sec">
-    <button class="sec-b" data-act="save" ${!s.page || s.busy ? 'disabled' : ''}>${I.save()}<span>${esc(t(L, 'saveLocal'))}</span></button>
+  return `<section class="sec two">
     <button class="sec-b" data-act="choose" ${!s.page || s.busy ? 'disabled' : ''}>${I.sliders()}<span>${esc(t(L, 'chooseContent'))}</span></button>
-    <button class="sec-b" data-act="place" ${!s.current || !s.page || s.busy ? 'disabled' : ''} title="${esc(placeTitle ? t(L, 'placeWhich', placeTitle) : '')}">${I.place()}<span>${esc(t(L, 'placeHere'))}</span></button>
-    <div class="sec-wrap"><button class="sec-b" data-act="menu" data-menu="export" aria-haspopup="menu" aria-expanded="${s.menu === 'export'}" ${!s.current ? 'disabled' : ''}>${I.export()}<span>${esc(t(L, 'exportArchive'))}</span></button>${exportMenu}</div>
-  </section>
-  ${s.current && s.page ? `<div class="place-note faint">${esc(t(L, 'placeWhich', placeTitle))}</div>` : ''}`;
+    <div class="sec-wrap"><button class="sec-b" data-act="menu" data-menu="more" aria-haspopup="menu" aria-expanded="${s.menu === 'more'}">${I.more()}<span>${esc(zh ? '更多操作' : 'More')}</span></button>${more}</div>
+  </section>`;
 }
 
 export function outcomeChip(rec: HistoryRecord, lang: Lang): string {
@@ -266,6 +274,8 @@ export function receiptHtml(m: ReceiptModel, lang: Lang): string {
   const c = r ? reportCounts(r) : null;
   const outcome = r ? reportOutcome(r) : 'saved';
   const title = outcome === 'done' ? t(L, 'rcPlaced') : outcome === 'pending' ? t(L, 'rcPending') : outcome === 'partial' ? t(L, 'rcPartial') : outcome === 'failed' ? t(L, 'rcFailed') : t(L, 'rcSaved');
+  const zh = L === 'zh';
+  const toName = m.to ? pname(m.to, L) : '';
   const tone = outcome === 'done' ? 'ok' : outcome === 'pending' ? 'info' : outcome === 'saved' ? 'ok' : outcome === 'partial' ? 'warn' : 'bad';
   const cap = m.capture;
   const msgsRead = r ? r.source.messages : cap!.messages;
@@ -300,22 +310,40 @@ export function receiptHtml(m: ReceiptModel, lang: Lang): string {
         .join('')}</ul></details>`
     : '';
   const err = r?.target.error && r.target.error.code !== 'VERIFICATION_UNKNOWN' ? errorText(r.target.error, L) : null;
+  // First screen: the result people care about, in plain words. The engineering detail folds away.
+  const missing = problems.filter((a) => a.state === 'rejected' || a.state === 'undelivered').length;
+  const pendingN = problems.filter((a) => a.state === 'submitted' || a.state === 'unverified').length;
+  const headline = !r ? title
+    : outcome === 'done' ? (zh ? `已准备好在 ${toName} 中继续` : `Ready to continue in ${toName}`)
+    : outcome === 'pending' ? (zh ? `已放入 ${toName} · 附件待确认` : `Placed in ${toName} · files unconfirmed`)
+    : outcome === 'partial' ? (zh ? `${msgsPlaced} 条消息已放入 ${toName}` : `${msgsPlaced} messages placed in ${toName}`)
+    : (zh ? `没能放入 ${toName}` : `Could not place it in ${toName}`);
+  const lines: Array<[string, string]> = !r ? [] : outcome === 'failed' ? [] : [
+    ['', zh ? `${msgsPlaced} 条消息` : `${msgsPlaced} messages`],
+    ...(filesTotal ? [[missing ? 'warn' : '', missing ? (zh ? `${missing} 个附件需要手动补充` : `${missing} ${missing === 1 ? 'file needs' : 'files need'} adding by hand`) : (zh ? `${filesOk} 个附件` : `${filesOk} ${filesOk === 1 ? 'file' : 'files'}`)] as [string, string]] : []),
+    ...(pendingN ? [['info', zh ? `${pendingN} 个附件待确认（页面还没确认上传完成）` : `${pendingN} ${pendingN === 1 ? 'file' : 'files'} unconfirmed (the page has not confirmed the upload)`] as [string, string]] : []),
+    ...(outcome === 'done' ? [['', zh ? '所有选中内容已放入目标页面' : 'Everything you picked is on the target page'] as [string, string]] : []),
+  ];
   return `<section class="rcpt ${tone}">
     <div class="rc-route">${logo(m.from, 22)}<span class="faint">${I.arrow(14)}</span>${m.to ? logo(m.to, 22) : `<span class="chip mute">${esc(t(L, 'rcSaved'))}</span>`}<span class="rc-path">${esc(pname(m.from, L))}${m.to ? ` → ${esc(pname(m.to, L))}` : ''}</span></div>
-    <h2 class="rc-h"><span class="rc-mark ${tone}">${tone === 'bad' ? I.x(14) : tone === 'warn' ? I.alert(14) : tone === 'info' ? I.clock(14) : `<span class="draw">${I.check(14)}</span>`}</span>${esc(title)}</h2>
+    <h2 class="rc-h"><span class="rc-mark ${tone}">${tone === 'bad' ? I.x(14) : tone === 'warn' ? I.alert(14) : tone === 'info' ? I.clock(14) : `<span class="draw">${I.check(14)}</span>`}</span>${esc(headline)}</h2>
     <p class="rc-sub muted">${esc(m.title ?? t(L, 'untitled'))}</p>
-    ${r && outcome !== 'failed' ? `<p class="rc-wait">${esc(t(L, 'rcWait'))}</p>` : ''}
     ${err ? `<div class="err" role="alert">${I.alert(16)}<div><b>${esc(err.title)}</b><p>${esc(err.fix)}</p></div></div>` : ''}
-    <div class="stats">
-      ${stat(t(L, 'statMsgs'), `${msgsPlaced} / ${msgsRead}`, msgsPlaced < msgsRead)}
-      ${filesTotal ? stat(t(L, 'statFiles'), `${filesOk} / ${filesTotal}`, filesOk < filesTotal) : ''}
-      ${stat(t(L, 'statBranches'), `${branches}`)}
-      ${stat(t(L, 'statTokens'), fmtTokens(m.tokens, L))}
-      ${stat(t(L, 'statSize'), fmtSize(bytes))}
-    </div>
-    ${stages}
-    ${fileList}
-    ${fields}
+    <ul class="rc-lines">${lines.map(([cls, txt]) => `<li class="${cls}">${esc(txt)}</li>`).join('')}</ul>
+    ${r && outcome !== 'failed' ? `<p class="rc-wait">${esc(outcome === 'pending' ? (zh ? '附件状态待确认：请在目标页面看一眼附件是否上传完成，再自己点发送。' : 'File status unconfirmed: check on the target page that the upload finished, then press send yourself.') : (zh ? '等待你检查并发送。' : 'Review it and press send yourself.'))}</p>` : ''}
+    ${problems.length ? fileList : ''}
+    <details class="rc-more"><summary>${esc(zh ? '查看详细回执' : 'Full receipt')}</summary>
+      <div class="stats">
+        ${stat(t(L, 'statMsgs'), `${msgsPlaced} / ${msgsRead}`, msgsPlaced < msgsRead)}
+        ${filesTotal ? stat(t(L, 'statFiles'), `${filesOk} / ${filesTotal}`, filesOk < filesTotal) : ''}
+        ${stat(t(L, 'statBranches'), `${branches}`)}
+        ${stat(t(L, 'statTokens'), fmtTokens(m.tokens, L))}
+        ${stat(t(L, 'statSize'), fmtSize(bytes))}
+      </div>
+      ${stages}
+      ${problems.length ? '' : fileList}
+      ${fields}
+    </details>
   </section>`;
 }
 
@@ -445,6 +473,24 @@ body{width:392px}
 .menu{position:absolute;right:0;top:calc(100% + 4px);min-width:220px;background:var(--card);border-radius:12px;box-shadow:var(--shadow);padding:5px;z-index:20;animation:rise var(--fast) var(--ease)}
 .menu button{display:block;width:100%;text-align:left;padding:8px 10px;border-radius:8px;font-size:12.5px}.menu button:hover{background:var(--hover)}
 .menu hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
+.sec.two{grid-template-columns:1fr 1fr;gap:8px;padding:2px 0 10px}
+.sec.two .sec-b{flex-direction:row;justify-content:center;gap:8px;height:38px;padding:0 10px;font-size:12.5px;box-shadow:inset 0 0 0 1px var(--line);white-space:nowrap}
+.sec.two .sec-b span{overflow:hidden;text-overflow:ellipsis}
+.menu.more{min-width:248px;top:auto;bottom:calc(100% + 6px);left:auto;right:0}
+.menu.more>button{display:flex;align-items:center;gap:10px;padding:7px 10px}
+.menu.more>button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.menu.more button:disabled{opacity:.45;cursor:default}
+.menu-h{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--tx3);padding:8px 10px 4px}
+.menu-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;padding:0 4px 2px}
+.menu-grid button{text-align:center!important;padding:6px 2px!important;font-size:11px!important;box-shadow:inset 0 0 0 1px var(--line)}
+.rc-lines{list-style:none;margin:10px 0 8px;padding:0;display:grid;gap:6px}
+.rc-lines li{display:flex;gap:8px;align-items:center;font-size:13px}
+.rc-lines li::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--ok);flex:none}
+.rc-lines li.warn::before{background:var(--warn)}.rc-lines li.info::before{background:var(--acc2)}
+.rc-more{margin-top:6px;border-top:1px solid var(--line);padding-top:8px}
+.rc-more>summary{cursor:pointer;font-size:12.5px;color:var(--tx2);list-style:none;padding:4px 0 8px}
+.rc-more>summary::-webkit-details-marker{display:none}
+.rc-more>summary::after{content:' ›';color:var(--tx3)}.rc-more[open]>summary::after{content:' ‹'}
 .recent{border-top:1px solid var(--line);padding:12px 0 6px}
 .recent ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 .rc{position:relative;display:flex;align-items:center;border-radius:10px;transition:background var(--fast)}

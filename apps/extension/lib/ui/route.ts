@@ -21,7 +21,13 @@ const X1 = W - 46;
 const Y = 74;
 const LIFT = 46;
 
-export const BOAT_SVG = `<g class="boat"><path d="M-11 3h22l-4 5h-14z" class="hull"/><path d="M0 2V-17l9 15z" class="sail"/><path d="M-1 1V-13l-7 13z" class="jib"/></g>`;
+export const BOAT_SVG = `<g class="boat"><ellipse cx="0" cy="6" rx="14" ry="2.4" class="b-shadow"/><path d="M0.6 -19 C 5.5 -13 8.6 -6 9.4 1.5 L0.6 1.5Z" class="sail"/><path d="M0.6 -19 C 5.5 -13 8.6 -6 9.4 1.5" class="sail-edge"/><path d="M-0.6 -15 C -4 -10 -6.4 -4.5 -7.6 1 L-0.6 1Z" class="jib"/><path d="M-0.35 -20.5 h0.9 V2 h-0.9z" class="mast"/><path d="M-12 2.6 H12.5 L9.4 6.4 Q0 7.6 -9.2 6.4Z" class="hull"/><path d="M-11 3.3 H11.6" class="hull-hl"/></g>`;
+
+/** A few contour lines of calm water under the route; they drift slowly (CSS transform only). */
+const WATER = Array.from({ length: 4 }, (_, i) => {
+  const y = 92 + i * 7;
+  return `<path class="wl" style="--i:${i}" d="M-40 ${y} q 20 -${2 + i * 0.4} 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0"/>`;
+}).join('');
 
 function pathD(): string {
   return `M${X0} ${Y} Q${W / 2} ${Y - LIFT * 2} ${X1} ${Y}`;
@@ -38,8 +44,15 @@ export const ROUTE_CSS = `
 .route .track{fill:none;stroke:var(--line2);stroke-width:1.25;stroke-dasharray:2 5;stroke-linecap:round}
 .route .wake{fill:none;stroke:var(--acc);stroke-width:1.75;stroke-linecap:round;opacity:.9}
 .route .dot{fill:var(--acc2)}
-.route .hull{fill:var(--tx)}.route .sail{fill:var(--acc)}.route .jib{fill:var(--acc2);opacity:.85}
-.route.failed .sail,.route.failed .jib{fill:var(--bad)}
+.route .hull{fill:#10344A}.route .hull-hl{stroke:rgba(163,228,245,.55);stroke-width:.6}
+.route .sail{fill:#F5FAFF}.route .sail-edge{fill:none;stroke:#D7EBF4;stroke-width:.6}.route .jib{fill:var(--acc)}.route .mast{fill:#D7EBF4}
+.route .b-shadow{fill:var(--acc);opacity:.14}
+[data-theme="light"] .route .sail{fill:#fff;stroke:#C9DCE5;stroke-width:.5}
+.route.failed .jib{fill:var(--bad)}.route.failed .sail{fill:#E9EEF2}
+.route .wl{fill:none;stroke:var(--acc);stroke-opacity:calc(.16 - var(--i) * .03);stroke-width:.8;animation:wl calc(9s + var(--i) * 3s) linear infinite}
+@keyframes wl{to{transform:translateX(-40px)}}
+.route .wake{filter:drop-shadow(0 0 3px color-mix(in srgb,var(--acc) 55%,transparent))}
+@media (prefers-reduced-motion:reduce){.route .wl{animation:none}}
 .route .ripple{fill:none;stroke:var(--acc);stroke-width:1.25}
 .route .tick{position:absolute;left:${X1 + 8}px;top:${Y - 30}px;width:18px;height:18px;border-radius:50%;background:var(--acc);display:grid;place-items:center;transform:scale(0);transition:transform .24s cubic-bezier(.3,1.6,.5,1)}
 .route .tick.on{transform:scale(1)}
@@ -71,9 +84,10 @@ export class FerryRoute {
     el.setAttribute('role', 'img');
     el.innerHTML = `
       <svg viewBox="0 0 ${W} ${H}" aria-hidden="true">
+        <g class="water">${WATER}</g>
         <path class="track" d="${pathD()}"/>
         <path class="wake" d="${pathD()}"/>
-        <g class="dots">${'<circle class="dot" r="1.6"/>'.repeat(this.reduced ? 0 : 4)}</g>
+        <g class="dots">${'<circle class="dot" r="1.5"/>'.repeat(this.reduced ? 0 : 7)}</g>
         <g class="ripples"></g>
         ${BOAT_SVG}
       </svg>
@@ -115,11 +129,11 @@ export class FerryRoute {
     this.boat.setAttribute('transform', `translate(${p.x.toFixed(2)} ${(p.y - 6 + bob).toFixed(2)}) rotate(${tilt.toFixed(2)})`);
     this.wake.style.strokeDashoffset = `${(this.len * (1 - f)).toFixed(2)}`;
     this.dots.forEach((d, i) => {
-      const lag = f - 0.035 * (i + 1) - (Math.sin(time / 300 + i) + 1) * 0.004;
+      const lag = f - 0.028 * (i + 1) - (Math.sin(time / 300 + i) + 1) * 0.004;
       const q = this.at(Math.max(0, lag));
       d.setAttribute('cx', q.x.toFixed(2));
       d.setAttribute('cy', (q.y + Math.sin(time / 240 + i * 1.7) * 1.2).toFixed(2));
-      d.style.opacity = lag <= 0 || this.stage === 'ready' || this.stage === 'failed' ? '0' : String(0.75 - i * 0.15);
+      d.style.opacity = lag <= 0 || this.stage === 'ready' || this.stage === 'failed' ? '0' : String(Math.max(0.15, 0.8 - i * 0.1));
     });
   }
 

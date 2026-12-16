@@ -78,7 +78,11 @@ test('popup home: the source platform is disabled, unsupported page disables act
   assert.match(exp, /data-id="chatgpt" disabled/);
   const none = renderPopup(base({ page: null }));
   assert.match(none, /<button class="btn primary" disabled>Open an AI chat first/);
-  assert.match(none, /data-act="save" disabled/);
+  // Save, place, export and share now live in the More menu; they are still disabled without a chat page.
+  assert.doesNotMatch(none, /data-act="save"/);
+  const noneMenu = renderPopup(base({ page: null, menu: 'more' }));
+  assert.match(noneMenu, /data-act="save"\s+disabled/);
+  assert.match(renderPopup(base({})), /data-act="choose"/);
 });
 
 test('popup progress: steps follow the real job status and failure shows the error with retry', () => {
@@ -106,7 +110,10 @@ function report(over = {}) {
 
 test('receipt: three stages, partial outcome, problem files open with reasons', () => {
   const html = receiptHtml({ from: 'chatgpt', to: 'claude', title: 'x', report: report(), tokens: 5040, fields: [] }, 'en');
-  assert.match(html, /Some items did not make it/);
+  // First screen: the plain result; the three stages and the numbers fold into "Full receipt".
+  assert.match(html, /28 messages placed in Claude/);
+  assert.match(html, /1 file needs adding by hand/);
+  assert.match(html, /<details class="rc-more">/);
   assert.match(html, /28 \/ 28/);
   assert.match(html, /1 \/ 2/);
   assert.match(html, /Read from source/);

@@ -224,6 +224,7 @@ const actions: Record<string, (el: HTMLElement, ev: Event) => void | Promise<voi
   },
   settings: () => openApp('/settings'),
   history: () => openApp('/history'),
+  'view-archive': () => { state.menu = null; const id = state.current?.id; if (id) void openApp(`/view?record=${encodeURIComponent(id)}`); },
   async target(el) {
     state.target = el.dataset.id!;
     render();
