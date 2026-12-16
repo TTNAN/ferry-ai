@@ -6,10 +6,10 @@
 import type { HistoryRecord } from '@ferry/storage';
 import type { TransferReport, AttachmentDelivery } from '@ferry/transfer';
 import { reportCounts, reportOutcome, errorText, type FerryError } from '@ferry/transfer';
-import { platformById } from './platforms';
+import { platformById, PLATFORMS } from './platforms';
 import { t } from './text';
-import type { Lang } from './strings';
-import type { Theme } from './theme';
+import { S, type Lang } from './strings';
+import { SERIF_STACK, type Theme } from './theme';
 import { fmtSize, fmtTokens, timeAgo } from './estimate';
 import { BASE_CSS, esc } from './ui/base';
 import { I } from './ui/icons';
@@ -82,95 +82,86 @@ export interface PopupState {
 
 const pname = (id: string | null | undefined, lang: Lang) => (id ? platformById(id)?.name[lang] ?? id : '');
 const picon = (id: string) => `/${platformById(id)?.icon ?? 'icon/48.png'}`;
-const logo = (id: string, size = 20) => `<span class="logo" style="width:${size}px;height:${size}px"><img src="${esc(picon(id))}" alt="" width="${size - 4}" height="${size - 4}"></span>`;
+const logo = (id: string, size = 34) => `<span class="logo" style="width:${size}px;height:${size}px"><img src="${esc(picon(id))}" alt=""></span>`;
 
+// The 0.1 popup layout (his preference), carrying every 0.3 action.
 function header(s: PopupState): string {
   const L = s.lang;
-  const themeIcon = s.theme === 'dark' ? I.moon() : s.theme === 'light' ? I.sun() : I.auto();
+  const themeIcon = s.theme === 'dark' ? I.moon(15) : s.theme === 'light' ? I.sun(15) : I.auto(15);
   const themeName = t(L, s.theme === 'dark' ? 'themeDark' : s.theme === 'light' ? 'themeLight' : 'themeAuto');
+  const back = s.view === 'receipt' || s.view === 'length' || s.view === 'notice'
+    ? `<button class="ib" data-act="back" aria-label="${esc(S.back[L])}" title="${esc(S.back[L])}">${I.chevronL(16)}</button>` : '';
   return `<header class="hd">
-    <div class="brand">${I.sail(20)}<b>Ferry</b><span class="zh">渡</span><span class="ver">${esc(s.version)}</span></div>
-    <div class="tools">
-      <button class="icon-btn txt" data-act="lang" aria-label="${esc(t(L, 'langLabel'))}">${t(L, 'langToggle')}</button>
-      <button class="icon-btn" data-act="theme" aria-label="${esc(t(L, 'themeLabel', themeName))}" title="${esc(themeName)}">${themeIcon}</button>
-      <button class="icon-btn" data-act="settings" aria-label="${esc(t(L, 'settings'))}" title="${esc(t(L, 'settings'))}">${I.settings()}</button>
-    </div>
+    ${back}<img class="brandmark" src="/icon/128.png" alt="" width="30" height="30">
+    <div class="brand"><b>Ferry</b><span class="zh">渡</span><span class="ver">${esc(s.version)}</span></div>
+    <div class="sp"></div>
+    <button class="pill" data-act="lang" aria-label="${esc(t(L, 'langLabel'))}" title="中文 / English">${S.toggle[L]}</button>
+    <button class="ib" data-act="theme" aria-label="${esc(t(L, 'themeLabel', themeName))}" title="${esc(themeName)}">${themeIcon}</button>
+    ${back ? '' : `<button class="ib" data-act="settings" aria-label="${esc(t(L, 'settings'))}" title="${esc(t(L, 'settings'))}">${I.settings(15)}</button>`}
   </header>`;
 }
 
-function currentCard(s: PopupState): string {
+function sourceCard(s: PopupState): string {
   const L = s.lang;
   if (!s.page) {
     const first = s.firstRun && !s.recent.length;
-    return `<section class="now empty rise">
-      <div class="now-ic">${I.sail(22)}</div>
-      <div><div class="now-t">${esc(t(L, first ? 'firstRunTitle' : 'unsupportedTitle'))}</div>
-      <div class="now-m">${esc(t(L, first ? 'firstRunBody' : 'unsupportedBody'))}</div></div>
-    </section>`;
+    return `<div class="src empty"><span class="logo ghost">${I.sail(20)}</span>
+      <div class="grow"><div class="t">${esc(first ? t(L, 'firstRunTitle') : S.notSupportedTitle[L])}</div><div class="m wrap">${esc(first ? t(L, 'firstRunBody') : S.notSupportedMeta[L])}</div></div></div>`;
   }
   const rec = s.pageRecord;
   const meta = rec
-    ? `<span class="num">${esc(t(L, 'lastRead', rec.messageCount, timeAgo(rec.updatedAt, s.now, L)))}</span>${rec.attachmentCount ? `<span class="sep">·</span><span>${rec.attachmentCount} ${esc(t(L, 'attachments'))}</span>` : ''}${rec.approxTokens ? `<span class="sep">·</span><span>${esc(t(L, 'tokensEst', fmtTokens(rec.approxTokens, L)))}</span>` : ''}`
-    : `<span>${esc(t(L, 'notRead'))}</span>`;
-  return `<section class="now rise">
-    <div class="eyebrow">${esc(t(L, 'thisChat'))}</div>
-    <div class="now-row">${logo(s.page.platform, 28)}
-      <div class="now-body"><div class="now-t" title="${esc(s.page.title ?? '')}">${esc(s.page.title ?? t(L, 'untitled'))}</div>
-      <div class="now-m">${esc(pname(s.page.platform, L))}<span class="sep">·</span>${meta}</div></div>
-    </div>
-  </section>`;
+    ? `${esc(t(L, 'lastRead', rec.messageCount, timeAgo(rec.updatedAt, s.now, L)))}`
+    : esc(S.thisPage[L]);
+  return `<div class="src">${logo(s.page.platform)}
+    <div class="grow"><div class="t" title="${esc(s.page.title ?? '')}">${esc(s.page.title ?? t(L, 'untitled'))}</div>
+    <div class="m">${esc(pname(s.page.platform, L))}<i class="dot"></i><span class="ell">${meta}</span></div></div>
+    <span class="badge">${esc(S.canTake[L])}</span></div>`;
 }
 
-function targets(s: PopupState): string {
+function grid(s: PopupState, from?: string | null): string {
   const L = s.lang;
-  const src = s.page?.platform;
-  const shown = s.expanded ? s.targets : s.targets.filter((id) => id !== src).slice(0, 4);
-  const tiles = shown
-    .map((id) => {
-      const disabled = id === src;
-      const on = id === s.target && !disabled;
-      const pinned = s.pinned.includes(id);
-      return `<button class="tg${on ? ' on' : ''}" role="radio" aria-checked="${on}" data-act="target" data-id="${id}" ${disabled ? `disabled title="${esc(t(L, 'isSource'))}"` : ''} tabindex="${on ? 0 : -1}">
-        ${logo(id, 30)}<span class="tg-n">${esc(pname(id, L))}</span>${disabled ? `<span class="tg-s">${esc(t(L, 'isSource'))}</span>` : ''}
-        ${s.expanded && !disabled ? `<span class="pin${pinned ? ' on' : ''}" data-act="pin" data-id="${id}" role="button" aria-label="${esc(t(L, pinned ? 'unpin' : 'pin'))}" title="${esc(t(L, pinned ? 'unpin' : 'pin'))}">${I.pin(12)}</span>` : ''}
-      </button>`;
-    })
-    .join('');
-  return `<section class="tgs">
-    <div class="row-h"><span class="eyebrow">${esc(t(L, 'continueIn'))}</span><button class="link" data-act="expand" aria-expanded="${s.expanded}">${esc(t(L, s.expanded ? 'less' : 'more'))} ${s.expanded ? '' : `<span class="faint">${s.targets.length}</span>`}</button></div>
-    <div class="tg-grid${s.expanded ? ' all' : ''}" role="radiogroup" aria-label="${esc(t(L, 'continueIn'))}">${tiles}</div>
-  </section>`;
+  const src = from ?? s.page?.platform;
+  // Fixed 4x2 grid as in 0.1; platforms pinned in Settings come first, nothing else moves.
+  const order = [...PLATFORMS.filter((p) => s.pinned.includes(p.id)).sort((a, b) => s.pinned.indexOf(a.id) - s.pinned.indexOf(b.id)), ...PLATFORMS.filter((p) => !s.pinned.includes(p.id))];
+  return `<div class="grid" role="radiogroup" aria-label="${esc(S.ferryTo[L])}">${order.map((p) => {
+    const self = p.id === src;
+    const on = p.id === s.target && !self;
+    return `<button class="tg${on ? ' on' : ''}${self ? ' self' : ''}" data-act="target" data-id="${p.id}" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}"${self ? ` disabled title="${esc(t(L, 'isSource'))}"` : ''}>
+      ${logo(p.id, 28)}<span>${esc(p.name[L])}</span></button>`;
+  }).join('')}</div>`;
 }
 
-function primary(s: PopupState): string {
+function cta(s: PopupState): string {
   const L = s.lang;
-  if (!s.page) return `<button class="btn primary" disabled>${esc(t(L, 'ctaNoPage'))}</button>`;
-  const label = s.busy === 'go' ? t(L, 'reading') : t(L, 'cta', pname(s.target, L));
-  return `<button class="btn primary" data-act="go" ${s.busy ? 'disabled' : ''}>${esc(label)}${s.busy === 'go' ? '' : I.arrow(16)}</button>
-    ${s.shortcut ? `<div class="kbd-hint faint">${esc(s.shortcut)}</div>` : ''}`;
+  if (s.busy === 'go') return `<button class="cta busy" disabled><span class="spin"></span>${esc(t(L, 'reading'))}</button>`;
+  if (!s.page) return `<button class="cta" disabled>${esc(S.openChatFirst[L])}</button>`;
+  const kbd = s.shortcut ? `<span class="k">${esc(s.shortcut)}</span>` : '';
+  return `<button class="cta" data-act="go" ${s.busy ? 'disabled' : ''}>${esc(S.takeAndGo[L](pname(s.target, L)))}${I.arrow(16)}${kbd}</button>`;
 }
 
-function secondary(s: PopupState): string {
+function moreMenu(s: PopupState): string {
+  if (s.menu !== 'more') return '';
   const L = s.lang;
   const zh = L === 'zh';
-  const placeTitle = s.current ? s.current.title ?? t(L, 'untitled') : '';
   const item = (act: string, icon: string, label: string, disabled = false, extra = '') => `<button role="menuitem" data-act="${act}" ${extra} ${disabled ? 'disabled' : ''}>${icon}<span>${esc(label)}</span></button>`;
-  // One menu for everything that is not "continue": less on the first screen, nothing removed.
-  const more = s.menu === 'more'
-    ? `<div class="menu more" role="menu">
-        ${item('save', I.save(14), t(L, 'saveLocal'), !s.page || !!s.busy)}
-        ${item('place', I.place(14), placeTitle ? t(L, 'placeWhich', placeTitle) : t(L, 'placeHere'), !s.current || !s.page || !!s.busy)}
-        ${item('view-archive', I.file(14), zh ? '查看存档' : 'Open the archive', !s.current)}
-        ${item('export', I.export(14), zh ? '分享精简副本' : 'Share a compact copy', !s.current, 'data-fmt="lite"')}
-        <div class="menu-h">${esc(zh ? '导出为' : 'Export as')}</div>
-        <div class="menu-grid">${(['zip', 'md', 'json', 'txt', 'html'] as const).map((f) => `<button role="menuitem" data-act="export" data-fmt="${f}" ${!s.current ? 'disabled' : ''}>${f === 'zip' ? 'ZIP' : f === 'md' ? 'MD' : f.toUpperCase()}</button>`).join('')}</div>
-        <hr>${item('copy', I.copy(14), t(L, 'copyText'), !s.current)}
-      </div>`
-    : '';
-  return `<section class="sec two">
-    <button class="sec-b" data-act="choose" ${!s.page || s.busy ? 'disabled' : ''}>${I.sliders()}<span>${esc(t(L, 'chooseContent'))}</span></button>
-    <div class="sec-wrap"><button class="sec-b" data-act="menu" data-menu="more" aria-haspopup="menu" aria-expanded="${s.menu === 'more'}">${I.more()}<span>${esc(zh ? '更多操作' : 'More')}</span></button>${more}</div>
-  </section>`;
+  return `<div class="menu" role="menu">
+    ${item('choose', I.sliders(14), t(L, 'chooseContent'), !s.page || !!s.busy)}
+    ${item('view-archive', I.file(14), zh ? '查看存档' : 'Open the archive', !s.current)}
+    ${item('copy', I.copy(14), t(L, 'copyText'), !s.current)}
+    ${item('export', I.shield(14), zh ? '分享精简副本' : 'Share a compact copy', !s.current, 'data-fmt="lite"')}
+    <div class="menu-h">${esc(zh ? '导出为' : 'Export as')}</div>
+    <div class="menu-grid">${(['zip', 'md', 'json', 'txt', 'html'] as const).map((f) => `<button role="menuitem" data-act="export" data-fmt="${f}" ${!s.current ? 'disabled' : ''}>${f === 'zip' ? 'ZIP' : f.toUpperCase()}</button>`).join('')}</div>
+  </div>`;
+}
+
+function row2(s: PopupState, withTake = true): string {
+  const L = s.lang;
+  const placeTitle = s.current ? s.current.title ?? t(L, 'untitled') : '';
+  return `<div class="row2">
+    ${withTake ? `<button class="sec" data-act="save" ${s.page && !s.busy ? '' : 'disabled'}>${I.save(14)}${esc(S.takeOnly[L])}</button>` : ''}
+    <button class="sec" data-act="place" ${s.current && s.page && !s.busy ? '' : 'disabled'} ${placeTitle ? `title="${esc(t(L, 'placeWhich', placeTitle))}"` : ''}>${I.plus(14)}${esc(S.placeHere[L])}</button>
+    <div class="mwrap"><button class="sec${s.menu === 'more' ? ' open' : ''}" data-act="menu" data-menu="more" aria-haspopup="menu" aria-expanded="${s.menu === 'more'}">${I.upload(14)}${esc(S.export[L])} ▾</button>${moreMenu(s)}</div>
+  </div>`;
 }
 
 export function outcomeChip(rec: HistoryRecord, lang: Lang): string {
@@ -184,31 +175,24 @@ export function outcomeChip(rec: HistoryRecord, lang: Lang): string {
 function recent(s: PopupState): string {
   const L = s.lang;
   const list = s.recent.slice(0, 3);
-  const rows = list.length
-    ? list
-        .map((r) => `<li class="rc rise">
-          <button class="rc-main" data-act="preview" data-id="${esc(r.id)}">
-            ${logo(r.platform, 22)}
-            <span class="rc-body"><span class="rc-t">${esc(r.title ?? t(L, 'untitled'))}</span>
-            <span class="rc-m faint">${esc(pname(r.platform, L))}${r.lastTarget ? ` → ${esc(pname(r.lastTarget, L))}` : ''}<span class="sep">·</span>${esc(t(L, 'msgs', r.messageCount))}<span class="sep">·</span>${esc(timeAgo(r.updatedAt, s.now, L))}</span></span>
-            ${outcomeChip(r, L)}
-          </button>
-          <span class="rc-acts">
-            <button class="icon-btn sm" data-act="again" data-id="${esc(r.id)}" title="${esc(t(L, 'retransfer'))}" aria-label="${esc(t(L, 'retransfer'))}">${I.retry(14)}</button>
-            <button class="icon-btn sm" data-act="rec-export" data-id="${esc(r.id)}" title="${esc(t(L, 'export'))}" aria-label="${esc(t(L, 'export'))}">${I.export(14)}</button>
-            <button class="icon-btn sm" data-act="delete" data-id="${esc(r.id)}" title="${esc(t(L, 'delete'))}" aria-label="${esc(t(L, 'delete'))}">${I.trash(14)}</button>
-          </span>
-        </li>`)
-        .join('')
-    : `<li class="rc-empty faint">${esc(t(L, 'noHistory'))}</li>`;
-  return `<section class="recent">
-    <div class="row-h"><span class="eyebrow">${esc(t(L, 'recent'))}</span><button class="link" data-act="history">${esc(t(L, 'viewAll'))} ${I.chevron(12)}</button></div>
-    <ul>${rows}</ul>
-  </section>`;
+  if (!list.length) return '';
+  const rows = list.map((r) => `<div class="ri${r.id === s.current?.id ? ' cur' : ''}">
+      <button class="ri-main" data-act="preview" data-id="${esc(r.id)}">${logo(r.platform, 26)}
+        <span class="grow"><span class="t">${esc(r.title ?? t(L, 'untitled'))}</span>
+        <span class="m">${esc(pname(r.platform, L))} · ${esc(S.msgs[L](r.messageCount))}${r.lastTarget ? ` · ${esc(S.ferriedTo[L](pname(r.lastTarget, L)))}` : ''}</span></span>
+        <span class="ago">${esc(timeAgo(r.updatedAt, s.now, L))}</span></button>
+      <span class="ri-acts">
+        <button data-act="again" data-id="${esc(r.id)}" title="${esc(t(L, 'retransfer'))}" aria-label="${esc(t(L, 'retransfer'))}">${I.retry(13)}</button>
+        <button data-act="rec-export" data-id="${esc(r.id)}" title="${esc(t(L, 'export'))}" aria-label="${esc(t(L, 'export'))}">${I.export(13)}</button>
+        <button class="rm" data-act="delete" data-id="${esc(r.id)}" title="${esc(t(L, 'delete'))}" aria-label="${esc(t(L, 'delete'))}">${I.x(12)}</button>
+      </span>
+    </div>`).join('');
+  return `<div class="lbl">${esc(S.recent[L])}<button class="r link" data-act="history">${esc(t(L, 'viewAll'))} ›</button></div><div class="rc">${rows}</div>`;
 }
 
 function footer(s: PopupState): string {
-  return `<footer class="ft"><span>${esc(t(s.lang, 'localNote'))}</span><a href="https://github.com/TTNAN/ferry-ai" target="_blank" rel="noopener" aria-label="GitHub">${I.github()}</a></footer>`;
+  return `<footer class="ft"><span class="lock"><i></i>${esc(S.localOnly[s.lang])}</span><span class="sp"></span>
+    <a href="https://github.com/TTNAN/ferry-ai" target="_blank" rel="noopener">${I.github(13)}GitHub</a></footer>`;
 }
 
 function errorCard(s: PopupState): string {
@@ -249,12 +233,6 @@ export function progressView(s: PopupState): string {
 
 // ---------- receipt ----------
 
-function stateChip(a: AttachmentDelivery, lang: Lang): string {
-  const map = { accepted: ['ok', 'stAccepted'], submitted: ['info', 'stSubmitted'], unverified: ['info', 'stUnverified'], rejected: ['bad', 'stRejected'], undelivered: ['bad', 'stUndelivered'], excluded: ['mute', 'stExcluded'] } as const;
-  const [cls, key] = map[a.state];
-  return `<span class="chip ${cls}">${esc(t(lang, key))}</span>`;
-}
-
 function whyOf(a: AttachmentDelivery, lang: Lang): string {
   if (a.state === 'submitted') return t(lang, 'whyPending');
   if (a.state === 'unverified') return t(lang, 'whyUnverified');
@@ -263,87 +241,90 @@ function whyOf(a: AttachmentDelivery, lang: Lang): string {
   return a.sourceReason ? `${base} ${a.sourceReason}` : base;
 }
 
-const FIELD_STATUS: Record<string, [string, 'fPreserved' | 'fConverted' | 'fRaw' | 'fNotProvided' | 'fUnobservable' | 'fLost']> = {
-  preserved: ['ok', 'fPreserved'], converted: ['info', 'fConverted'], 'raw-retained': ['info', 'fRaw'], 'not-provided': ['mute', 'fNotProvided'], unobservable: ['warn', 'fUnobservable'], lost: ['bad', 'fLost'],
-};
+function ring(pct: number, tone: string, big: string, small: string): string {
+  const C = 2 * Math.PI * 24;
+  const off = C * (1 - Math.max(0, Math.min(100, pct)) / 100);
+  return `<div class="ring"><svg width="60" height="60" viewBox="0 0 58 58" aria-hidden="true">
+    <defs><linearGradient id="ferry-rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--acc)"/><stop offset="1" stop-color="var(--acc2)"/></linearGradient></defs>
+    <circle cx="29" cy="29" r="24" fill="none" stroke="var(--panel2)" stroke-width="6"/>
+    <circle cx="29" cy="29" r="24" fill="none" stroke="${tone === 'ok' ? 'url(#ferry-rg)' : tone === 'info' ? 'var(--info)' : tone === 'warn' ? 'var(--warn)' : 'var(--bad)'}" stroke-width="6" stroke-linecap="round"
+      stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" transform="rotate(-90 29 29)"/></svg>
+    <div class="v"><b class="num">${esc(big)}</b><small>${esc(small)}</small></div></div>`;
+}
 
-/** The transfer receipt: outcome, the numbers that matter, three stages, files, then technical fields folded. */
+/** The transfer receipt in the 0.1 look: ring and headline, four numbers, an item-by-item bar and list, the full detail folded. */
 export function receiptHtml(m: ReceiptModel, lang: Lang): string {
   const L = lang;
+  const zh = L === 'zh';
   const r = m.report;
   const c = r ? reportCounts(r) : null;
   const outcome = r ? reportOutcome(r) : 'saved';
-  const title = outcome === 'done' ? t(L, 'rcPlaced') : outcome === 'pending' ? t(L, 'rcPending') : outcome === 'partial' ? t(L, 'rcPartial') : outcome === 'failed' ? t(L, 'rcFailed') : t(L, 'rcSaved');
-  const zh = L === 'zh';
   const toName = m.to ? pname(m.to, L) : '';
-  const tone = outcome === 'done' ? 'ok' : outcome === 'pending' ? 'info' : outcome === 'saved' ? 'ok' : outcome === 'partial' ? 'warn' : 'bad';
+  const tone = outcome === 'done' || outcome === 'saved' ? 'ok' : outcome === 'pending' ? 'info' : outcome === 'partial' ? 'warn' : 'bad';
   const cap = m.capture;
-  const msgsRead = r ? r.source.messages : cap!.messages;
-  const msgsPlaced = r ? r.target.messagesPlaced : cap!.messages;
-  const filesTotal = r ? c!.attachmentsTotal : cap!.attachments;
-  const filesOk = r ? c!.delivered + c!.pending : cap!.attachmentsRead;
-  const branches = r ? r.source.branches : cap!.branches;
-  const bytes = r ? r.archive.bytes : cap!.bytes;
-  const stat = (label: string, value: string, warn = false) => `<div class="st${warn ? ' warn' : ''}"><div class="st-v num">${value}</div><div class="st-l">${esc(label)}</div></div>`;
-  const how = r ? (r.target.format === 'zip' ? t(L, 'howZip') : r.target.format === 'transcript-md' ? t(L, 'howMd') : r.target.format === 'transcript-txt' ? t(L, 'howTxt') : t(L, 'howPaste')) : '';
-  const problems = r ? r.target.attachments.filter((a) => a.state !== 'accepted') : [];
+  const msgsRead = r ? r.source.messages : cap?.messages ?? 0;
+  const msgsPlaced = r ? r.target.messagesPlaced : cap?.messages ?? 0;
+  const filesTotal = r ? c!.attachmentsTotal : cap?.attachments ?? 0;
+  const filesOk = r ? c!.delivered + c!.pending : cap?.attachmentsRead ?? 0;
+  const branches = r ? r.source.branches : cap?.branches ?? 0;
+  const bytes = r ? r.archive.bytes : cap?.bytes ?? 0;
   const atts = r ? r.target.attachments : [];
+  const problems = atts.filter((a) => a.state !== 'accepted');
+  const missing = problems.filter((a) => a.state === 'rejected' || a.state === 'undelivered').length;
+  const pendingN = problems.filter((a) => a.state === 'submitted' || a.state === 'unverified').length;
+  const partialCap = !r && !!cap?.partial;
+  const total = Math.max(1, msgsRead + filesTotal);
+  const pct = outcome === 'failed' ? 0 : Math.round(((msgsPlaced + filesOk) / total) * 100);
+  const headline = !r ? (partialCap ? S.capturedPartial[L] : S.verified[L])
+    : outcome === 'done' ? (zh ? `已放入 ${toName}` : `Placed in ${toName}`)
+    : outcome === 'pending' ? (zh ? `已放入 ${toName} · 附件待确认` : `Placed in ${toName} · files unconfirmed`)
+    : outcome === 'partial' ? (zh ? `${msgsPlaced} 条消息已放入 ${toName}` : `${msgsPlaced} messages placed in ${toName}`)
+    : (zh ? `没能放入 ${toName}` : `Could not place it in ${toName}`);
+  const small = outcome === 'failed' ? (zh ? '未送达' : 'not placed') : outcome === 'pending' ? (zh ? '待确认' : 'unconfirmed') : (missing || partialCap) ? S.someLoss[L] : S.noLoss[L];
+  const mark = tone === 'ok' ? `<span class="okc">${I.check(15)}</span>` : tone === 'info' ? `<span class="okc info">${I.clock(15)}</span>` : `<span class="okc warn">${I.alert(15)}</span>`;
+  const route = `${esc(pname(m.from, L))}${m.to ? ` → ${esc(toName)}` : r ? '' : ` · ${esc(t(L, 'rcSaved'))}`}${m.tokens ? ` · ${esc(S.tokensMeta[L](fmtTokens(m.tokens, L)))}` : ''}`;
+  const head = `<div class="ok-hd">${ring(pct, tone, outcome === 'failed' ? '0%' : `${pct}%`, small)}
+    <div class="grow"><h3>${esc(headline)}${mark}</h3><p class="tt">${esc(m.title ?? t(L, 'untitled'))}</p><p>${route}</p></div></div>`;
+  const kb = fmtSize(bytes).replace(/ (B|KB|MB|GB)$/, '<small> $1</small>');
+  const stats = `<div class="stats">
+    <div class="st${r && msgsPlaced < msgsRead ? ' warn' : ''}"><b class="num">${msgsPlaced}</b><span>${esc(S.statMsgs[L])}</span></div>
+    <div class="st${missing ? ' warn' : ''}"><b class="num">${filesTotal ? `${filesOk}<small>/${filesTotal}</small>` : 0}</b><span>${esc(S.statAtt[L])}</span></div>
+    <div class="st"><b class="num">${branches}</b><span>${esc(S.statBranches[L])}</span></div>
+    <div class="st"><b class="num">${kb}</b><span>${esc(S.statSize[L])}</span></div></div>`;
+  // Item by item: messages, every file, and any technical field the capture could not keep.
+  type Row = { cls: string; chip: string; label: string; right: string };
+  const rows: Row[] = [];
+  if (r) rows.push({ cls: msgsPlaced < msgsRead ? 'c-warn' : 'c-ok', chip: msgsPlaced < msgsRead ? (zh ? '部分' : 'Partial') : (zh ? '已放入' : 'Placed'), label: zh ? `${msgsPlaced} 条消息` : `${msgsPlaced} messages`, right: r.target.format === 'zip' ? t(L, 'howZip') : r.target.format === 'transcript-md' ? t(L, 'howMd') : r.target.format === 'transcript-txt' ? t(L, 'howTxt') : t(L, 'howPaste') });
+  const ST: Record<string, [string, string]> = { accepted: ['c-ok', 'stAccepted'], submitted: ['c-info', 'stSubmitted'], unverified: ['c-info', 'stUnverified'], rejected: ['c-bad', 'stRejected'], undelivered: ['c-bad', 'stUndelivered'], excluded: ['c-m', 'stExcluded'] };
+  for (const a of atts) rows.push({ cls: ST[a.state][0], chip: t(L, ST[a.state][1] as never), label: a.filename, right: whyOf(a, L) });
+  const FIELD: Record<string, [string, string]> = { converted: ['c-info', 'fConverted'], 'raw-retained': ['c-violet', 'fRaw'], unobservable: ['c-warn', 'fUnobservable'], lost: ['c-bad', 'fLost'], 'not-provided': ['c-m', 'fNotProvided'] };
+  for (const f of m.fields) if (FIELD[f.status]) rows.push({ cls: FIELD[f.status][0], chip: t(L, FIELD[f.status][1] as never), label: f.field, right: f.detail ?? '' });
+  const n = { ok: rows.filter((x) => x.cls === 'c-ok').length + m.fields.filter((f) => f.status === 'preserved').length, info: rows.filter((x) => x.cls === 'c-info' || x.cls === 'c-violet').length, warn: rows.filter((x) => x.cls === 'c-warn').length, bad: rows.filter((x) => x.cls === 'c-bad').length, mute: rows.filter((x) => x.cls === 'c-m').length };
+  const all = n.ok + n.info + n.warn + n.bad + n.mute;
+  const seg = (k: number, col: string) => (k ? `<i style="flex:${k};background:${col}"></i>` : '');
+  const lg = (k: number, col: string, label: string, always = false) => (k || always ? `<span><i style="background:${col}"></i>${esc(label)} <b>${k}</b></span>` : '');
+  const shown = rows.filter((x) => x.cls !== 'c-ok' || atts.length < 4).slice(0, 6);
+  const detail = all
+    ? `<div class="lbl">${esc(S.receipt[L])}<span class="r">${esc(S.itemsTotal[L](all))}</span></div>
+      <div class="bar">${seg(n.ok, 'var(--ok)')}${seg(n.info, 'var(--info)')}${seg(n.warn, 'var(--warn)')}${seg(n.bad, 'var(--bad)')}${seg(n.mute, 'var(--muted)')}</div>
+      <div class="legend">${lg(n.ok, 'var(--ok)', zh ? '已送达' : 'Delivered', true)}${lg(n.info, 'var(--info)', zh ? '待确认' : 'Unconfirmed')}${lg(n.warn, 'var(--warn)', zh ? '部分' : 'Partial')}${lg(n.mute, 'var(--muted)', zh ? '未选' : 'Not picked')}${lg(n.bad, 'var(--bad)', zh ? '没带上' : 'Not delivered', true)}</div>
+      ${shown.length ? `<div class="det">${shown.map((x) => `<div class="ln"><span class="chip ${x.cls}">${esc(x.chip)}</span><span class="grow ell" title="${esc(x.label)}">${esc(x.label)}</span><span class="n" title="${esc(x.right)}">${esc(x.right)}</span></div>`).join('')}${rows.length > shown.length ? `<div class="ln more">${esc(S.moreItems[L](rows.length - shown.length))}</div>` : ''}</div>` : ''}`
+    : '';
+  const err = r?.target.error && r.target.error.code !== 'VERIFICATION_UNKNOWN' ? errorText(r.target.error, L) : null;
+  const note = err
+    ? `<div class="note n-err">${I.alert(14)}<span><b>${esc(err.title)}</b><br>${esc(err.fix)}</span></div>`
+    : r ? `<div class="note ${pendingN ? 'n-info' : missing ? 'n-warn' : 'n-ok'}">${pendingN ? I.clock(14) : missing ? I.alert(14) : I.check(14)}<span>${esc(pendingN ? (zh ? '附件状态待确认：请在目标页面看一眼上传是否完成，再自己点发送。' : 'File status unconfirmed: check on the target page that the upload finished, then press send yourself.') : missing ? (zh ? `${missing} 个附件需要手动补充，原因写在上面。检查后自己点发送。` : `${missing} ${missing === 1 ? 'file needs' : 'files need'} adding by hand; the reason is above. Review, then press send yourself.`) : (zh ? '等你检查后自己点发送。' : 'Review it and press send yourself.'))}</span></div>`
+    : '';
   const stages = r
     ? `<ol class="stages">
         <li class="sg done"><span class="sg-n">1</span><div><b>${esc(t(L, 'stage1'))}</b><p>${esc(t(L, 's1line', r.source.messages, r.source.attachments, r.source.attachmentsRead))}${r.source.partial ? ` <span class="warn-t">${esc(t(L, 's1partial'))}</span>` : ''}</p></div></li>
         <li class="sg done"><span class="sg-n">2</span><div><b>${esc(t(L, 'stage2'))}</b><p>${esc(t(L, 's2line', r.archive.messages, r.archive.attachmentsSaved, fmtSize(r.archive.bytes)))}</p></div></li>
-        <li class="sg ${outcome === 'failed' ? 'fail' : outcome === 'done' ? 'done' : 'warn'}"><span class="sg-n">3</span><div><b>${esc(t(L, 'stage3'))}</b><p>${r.target.messagesPlaced ? esc(t(L, 's3line', r.target.messagesPlaced, how)) : esc(t(L, 's3none'))}${r.target.draftKept ? ` ${esc(t(L, 'draftKept'))}` : ''}</p></div></li>
+        <li class="sg ${outcome === 'failed' ? 'fail' : outcome === 'done' ? 'done' : 'warn'}"><span class="sg-n">3</span><div><b>${esc(t(L, 'stage3'))}</b><p>${r.target.messagesPlaced ? esc(t(L, 's3line', r.target.messagesPlaced, r.target.format === 'zip' ? t(L, 'howZip') : t(L, 'howPaste'))) : esc(t(L, 's3none'))}${r.target.draftKept ? ` ${esc(t(L, 'draftKept'))}` : ''}</p></div></li>
       </ol>`
     : '';
-  const fileList = atts.length
-    ? `<details class="files"${problems.length ? ' open' : ''}><summary>${esc(t(L, 'attachments'))} <span class="faint num">${filesOk}/${filesTotal}</span></summary><ul>${atts
-        .map((a) => `<li><span class="f-n" title="${esc(a.filename)}">${I.file(14)}${esc(a.filename)}</span>${stateChip(a, L)}<span class="f-w faint">${esc(whyOf(a, L))}</span></li>`)
-        .join('')}</ul></details>`
-    : '';
-  const lostFields = m.fields.filter((f) => f.status === 'lost' || f.status === 'unobservable');
-  const fields = m.fields.length
-    ? `<details class="tech"${lostFields.length && !r ? ' open' : ''}><summary>${esc(t(L, 'techFields'))} <span class="faint num">${m.fields.length}</span></summary><ul>${m.fields
-        .map((f) => {
-          const [cls, key] = FIELD_STATUS[f.status] ?? ['mute', 'fNotProvided'];
-          return `<li><span class="f-n">${esc(f.field)}</span><span class="chip ${cls}">${esc(t(L, key))}</span>${f.detail ? `<span class="f-w faint">${esc(f.detail)}</span>` : ''}</li>`;
-        })
-        .join('')}</ul></details>`
-    : '';
-  const err = r?.target.error && r.target.error.code !== 'VERIFICATION_UNKNOWN' ? errorText(r.target.error, L) : null;
-  // First screen: the result people care about, in plain words. The engineering detail folds away.
-  const missing = problems.filter((a) => a.state === 'rejected' || a.state === 'undelivered').length;
-  const pendingN = problems.filter((a) => a.state === 'submitted' || a.state === 'unverified').length;
-  const headline = !r ? title
-    : outcome === 'done' ? (zh ? `已准备好在 ${toName} 中继续` : `Ready to continue in ${toName}`)
-    : outcome === 'pending' ? (zh ? `已放入 ${toName} · 附件待确认` : `Placed in ${toName} · files unconfirmed`)
-    : outcome === 'partial' ? (zh ? `${msgsPlaced} 条消息已放入 ${toName}` : `${msgsPlaced} messages placed in ${toName}`)
-    : (zh ? `没能放入 ${toName}` : `Could not place it in ${toName}`);
-  const lines: Array<[string, string]> = !r ? [] : outcome === 'failed' ? [] : [
-    ['', zh ? `${msgsPlaced} 条消息` : `${msgsPlaced} messages`],
-    ...(filesTotal ? [[missing ? 'warn' : '', missing ? (zh ? `${missing} 个附件需要手动补充` : `${missing} ${missing === 1 ? 'file needs' : 'files need'} adding by hand`) : (zh ? `${filesOk} 个附件` : `${filesOk} ${filesOk === 1 ? 'file' : 'files'}`)] as [string, string]] : []),
-    ...(pendingN ? [['info', zh ? `${pendingN} 个附件待确认（页面还没确认上传完成）` : `${pendingN} ${pendingN === 1 ? 'file' : 'files'} unconfirmed (the page has not confirmed the upload)`] as [string, string]] : []),
-    ...(outcome === 'done' ? [['', zh ? '所有选中内容已放入目标页面' : 'Everything you picked is on the target page'] as [string, string]] : []),
-  ];
-  return `<section class="rcpt ${tone}">
-    <div class="rc-route">${logo(m.from, 22)}<span class="faint">${I.arrow(14)}</span>${m.to ? logo(m.to, 22) : `<span class="chip mute">${esc(t(L, 'rcSaved'))}</span>`}<span class="rc-path">${esc(pname(m.from, L))}${m.to ? ` → ${esc(pname(m.to, L))}` : ''}</span></div>
-    <h2 class="rc-h"><span class="rc-mark ${tone}">${tone === 'bad' ? I.x(14) : tone === 'warn' ? I.alert(14) : tone === 'info' ? I.clock(14) : `<span class="draw">${I.check(14)}</span>`}</span>${esc(headline)}</h2>
-    <p class="rc-sub muted">${esc(m.title ?? t(L, 'untitled'))}</p>
-    ${err ? `<div class="err" role="alert">${I.alert(16)}<div><b>${esc(err.title)}</b><p>${esc(err.fix)}</p></div></div>` : ''}
-    <ul class="rc-lines">${lines.map(([cls, txt]) => `<li class="${cls}">${esc(txt)}</li>`).join('')}</ul>
-    ${r && outcome !== 'failed' ? `<p class="rc-wait">${esc(outcome === 'pending' ? (zh ? '附件状态待确认：请在目标页面看一眼附件是否上传完成，再自己点发送。' : 'File status unconfirmed: check on the target page that the upload finished, then press send yourself.') : (zh ? '等待你检查并发送。' : 'Review it and press send yourself.'))}</p>` : ''}
-    ${problems.length ? fileList : ''}
-    <details class="rc-more"><summary>${esc(zh ? '查看详细回执' : 'Full receipt')}</summary>
-      <div class="stats">
-        ${stat(t(L, 'statMsgs'), `${msgsPlaced} / ${msgsRead}`, msgsPlaced < msgsRead)}
-        ${filesTotal ? stat(t(L, 'statFiles'), `${filesOk} / ${filesTotal}`, filesOk < filesTotal) : ''}
-        ${stat(t(L, 'statBranches'), `${branches}`)}
-        ${stat(t(L, 'statTokens'), fmtTokens(m.tokens, L))}
-        ${stat(t(L, 'statSize'), fmtSize(bytes))}
-      </div>
-      ${stages}
-      ${problems.length ? '' : fileList}
-      ${fields}
-    </details>
+  const fullRows = rows.length > shown.length ? `<div class="det">${rows.map((x) => `<div class="ln"><span class="chip ${x.cls}">${esc(x.chip)}</span><span class="grow ell" title="${esc(x.label)}">${esc(x.label)}</span><span class="n" title="${esc(x.right)}">${esc(x.right)}</span></div>`).join('')}</div>` : '';
+  return `<section class="rcpt ${tone}">${head}${stats}${detail}${note}
+    ${stages || fullRows ? `<details class="rc-more"><summary>${esc(zh ? '完整回执' : 'Full receipt')}</summary>${stages}${fullRows}</details>` : ''}
   </section>`;
 }
 
@@ -352,14 +333,20 @@ function receiptView(s: PopupState): string {
   const m = s.receipt!;
   const r = m.report;
   const problems = r ? r.target.attachments.some((a) => a.state === 'rejected' || a.state === 'undelivered') : false;
-  const failed = r ? reportOutcome(r) === 'failed' : false;
+  const out = r ? reportOutcome(r) : 'saved';
+  const fix = r && (problems || out === 'failed' || out === 'pending')
+    ? `<div class="row2">
+        ${problems ? `<button class="sec" data-act="dl-missing">${I.save(14)}${esc(t(L, 'downloadMissing'))}</button>` : ''}
+        <button class="sec" data-act="retry-job">${I.retry(14)}${esc(t(L, 'retryUpload'))}</button>
+        <button class="sec" data-act="copy">${I.copy(14)}${esc(t(L, 'copyManual'))}</button>
+      </div>`
+    : '';
+  if (r) return `${receiptHtml(m, L)}${fix}<button class="cta ghost-cta" data-act="back">${esc(t(L, problems ? 'ignoreContinue' : 'done'))}</button>`;
+  // Saved only: the 0.1 receipt, then where to take it.
   return `${receiptHtml(m, L)}
-    <div class="rc-acts">
-      ${problems ? `<button class="btn sm" data-act="dl-missing">${I.save(14)}${esc(t(L, 'downloadMissing'))}</button>` : ''}
-      ${r && (problems || failed || reportOutcome(r) === 'pending') ? `<button class="btn sm" data-act="retry-job">${I.retry(14)}${esc(t(L, 'retryUpload'))}</button>` : ''}
-      ${r ? `<button class="btn sm ghost" data-act="copy">${I.copy(14)}${esc(t(L, 'copyManual'))}</button>` : ''}
-      <button class="btn sm ${r && !problems ? '' : 'ghost'}" data-act="back">${esc(t(L, problems ? 'ignoreContinue' : 'done'))}</button>
-    </div>`;
+    <div class="lbl">${esc(S.ferryTo[L])}</div>${grid(s, m.from)}
+    <button class="cta" data-act="go" ${s.page ? '' : 'disabled'}>${esc(S.takeAndGo[L](pname(s.target, L)))}${I.arrow(16)}</button>
+    ${row2(s, false)}`;
 }
 
 function noticeView(s: PopupState): string {
@@ -392,118 +379,159 @@ export function renderPopup(s: PopupState): string {
   else if (s.view === 'receipt' && s.receipt) body = receiptView(s);
   else if (s.view === 'notice') body = noticeView(s);
   else if (s.view === 'length' && s.length) body = lengthView(s.length, s.lang);
-  else body = `${errorCard(s)}${currentCard(s)}${targets(s)}<div class="cta-wrap">${primary(s)}</div>${secondary(s)}${recent(s)}`;
+  else body = `${errorCard(s)}<div class="lbl first">${esc(S.currentChat[s.lang])}<span class="r">${s.page ? esc(S.autoDetected[s.lang]) : ''}</span></div>${sourceCard(s)}<div class="lbl">${esc(S.ferryTo[s.lang])}<span class="r">${s.recent[0]?.lastTarget ? esc(S.lastTarget[s.lang](pname(s.recent[0].lastTarget, s.lang))) : ''}</span></div>${grid(s)}${cta(s)}${row2(s)}${recent(s)}`;
   return `<div class="ferry pop" data-theme="${s.theme}" lang="${s.lang === 'zh' ? 'zh-CN' : 'en'}">
     ${header(s)}
     <main class="body" data-view="${s.view}">${body}</main>
-    ${s.view === 'home' ? footer(s) : ''}
+    ${s.view === 'home' || s.view === 'receipt' ? footer(s) : ''}
     ${s.toast ? `<div class="toast ${s.toast.kind === 'bad' ? 'bad' : ''}" role="status">${esc(s.toast.text)}</div>` : ''}
   </div>`;
 }
 
 export const RECEIPT_CSS = `
-.rcpt{padding:4px 0 0}
-.rc-route{display:flex;align-items:center;gap:8px;color:var(--tx2);font-size:12px}
-.rc-path{margin-left:2px}
-.rc-h{display:flex;align-items:center;gap:10px;font-size:18px;line-height:1.3;font-weight:650;letter-spacing:-.015em;margin:14px 0 2px}
-.rc-mark{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;flex:none}
-.rc-mark.ok{background:var(--accsoft);color:var(--acc)}.rc-mark.info{background:color-mix(in srgb,var(--info) 14%,transparent);color:var(--info)}
-.rc-mark.warn{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}.rc-mark.bad{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
-.rc-sub{margin:0 0 10px 34px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rc-wait{margin:0 0 12px;font-size:12.5px;color:var(--tx2);line-height:1.55}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(64px,1fr));gap:1px;background:var(--line);border-radius:12px;overflow:hidden;margin:4px 0 14px}
-.st{background:var(--card);padding:10px 10px 9px}
-.st-v{font-size:15px;font-weight:650;letter-spacing:-.01em;white-space:nowrap}.st.warn .st-v{color:var(--warn)}
-.st-l{font-size:11px;color:var(--tx3);margin-top:1px}
-.stages{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:10px}
+.lbl{font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--tx3);margin:14px 2px 8px;display:flex;align-items:center;gap:8px}
+.lbl.first{margin-top:4px}
+.lbl .r{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500;color:var(--tx3)}
+.lbl .link{font-size:11px}.lbl .link:hover{color:var(--tx2)}
+.grow{flex:1;min-width:0}.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rcpt{padding:2px 0 0}
+.ok-hd{display:flex;align-items:center;gap:12px;margin-top:2px}
+.ring{width:60px;height:60px;flex:none;position:relative}
+.ring .v{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring .v b{font-size:12.5px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
+.ring .v small{font-size:9px;font-weight:600;color:var(--tx3);white-space:nowrap}
+.ok-hd h3{margin:0;font-size:15px;font-weight:650;display:flex;align-items:center;gap:6px;line-height:1.3}
+.okc{color:var(--ok);display:flex;flex:none}.okc.warn{color:var(--warn)}.okc.info{color:var(--info)}
+.rcpt.bad .okc{color:var(--bad)}
+.ok-hd p{margin:1px 0 0;font-size:11.5px;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ok-hd p.tt{color:var(--tx);font-weight:550;margin-top:3px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px}
+.st{border:1px solid var(--line);background:var(--panel);border-radius:11px;padding:8px 9px;min-width:0}
+.st b{display:block;font-size:17px;font-weight:700;letter-spacing:-.02em;white-space:nowrap}
+.st b small{font-size:11px;font-weight:600;color:var(--tx2)}
+.st.warn b{color:var(--warn)}
+.st span{font-size:10.5px;color:var(--tx3)}
+.bar{display:flex;height:7px;border-radius:99px;overflow:hidden;gap:2px;background:var(--panel2)}
+.bar i{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:11px;color:var(--tx2)}
+.legend span{display:flex;align-items:center;gap:5px}
+.legend i{width:7px;height:7px;border-radius:2px;display:block}
+.legend b{color:var(--tx);font-weight:650}
+.det{margin-top:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+.det .ln{display:flex;align-items:center;gap:8px;padding:8px 11px;font-size:11.5px;border-top:1px solid var(--line)}
+.det .ln:first-child{border-top:0}
+.det .ln .n{color:var(--tx3);font-size:11px;white-space:nowrap;max-width:46%;overflow:hidden;text-overflow:ellipsis}
+.det .more{color:var(--tx3);justify-content:center}
+.chip.c-info{color:var(--info);background:color-mix(in srgb,var(--info) 14%,transparent)}
+.chip.c-ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.chip.c-warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 15%,transparent)}
+.chip.c-violet{color:var(--violet);background:color-mix(in srgb,var(--violet) 15%,transparent)}
+.chip.c-bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
+.chip.c-m{color:var(--tx2);background:var(--panel2)}
+.det .chip{height:auto;font-size:10px;font-weight:650;padding:2px 7px;border-radius:6px;flex:none}
+.note{display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:11.5px;line-height:1.5;color:var(--tx2);padding:9px 11px;border-radius:11px;border:1px solid}
+.note .ic{flex:none;margin-top:2px}
+.n-info{background:color-mix(in srgb,var(--info) 8%,transparent);border-color:color-mix(in srgb,var(--info) 20%,transparent)}.n-info .ic{color:var(--info)}
+.n-ok{background:color-mix(in srgb,var(--ok) 8%,transparent);border-color:color-mix(in srgb,var(--ok) 22%,transparent)}.n-ok .ic{color:var(--ok)}
+.n-warn{background:color-mix(in srgb,var(--warn) 9%,transparent);border-color:color-mix(in srgb,var(--warn) 24%,transparent)}.n-warn .ic{color:var(--warn)}
+.n-err{background:color-mix(in srgb,var(--bad) 9%,transparent);border-color:color-mix(in srgb,var(--bad) 26%,transparent)}.n-err .ic{color:var(--bad)}
+.n-err b{color:var(--tx)}
+.rc-more{margin-top:10px}
+.rc-more>summary{cursor:pointer;font-size:11.5px;color:var(--tx3);list-style:none;padding:4px 2px}
+.rc-more>summary::-webkit-details-marker{display:none}
+.rc-more>summary::after{content:' ›'}.rc-more[open]>summary::after{content:' ‹'}
+.rc-more>summary:hover{color:var(--tx2)}
+.stages{list-style:none;margin:8px 0 4px;padding:0;display:grid;gap:10px}
 .sg{display:grid;grid-template-columns:20px 1fr;gap:10px;align-items:start}
-.sg-n{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;background:var(--hover);color:var(--tx2)}
+.sg-n{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;background:var(--panel2);color:var(--tx2)}
 .sg.done .sg-n{background:var(--accsoft);color:var(--acc)}.sg.warn .sg-n{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}.sg.fail .sg-n{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
-.sg b{font-size:12.5px;font-weight:600}.sg p{margin:1px 0 0;font-size:12.5px;color:var(--tx2);line-height:1.5}
+.sg b{font-size:12px;font-weight:600}.sg p{margin:1px 0 0;font-size:11.5px;color:var(--tx2);line-height:1.5}
 .warn-t{color:var(--warn)}
-.files,.tech{border-top:1px solid var(--line);padding:8px 0}
-.files summary,.tech summary{cursor:pointer;font-size:12.5px;font-weight:600;list-style:none;display:flex;gap:6px;align-items:center}
-.files summary::before,.tech summary::before{content:'';width:6px;height:6px;border-right:1.5px solid var(--tx3);border-bottom:1.5px solid var(--tx3);transform:rotate(-45deg);transition:transform var(--fast)}
-.files[open] summary::before,.tech[open] summary::before{transform:rotate(45deg)}
-.files ul,.tech ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
-.files li,.tech li{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;font-size:12.5px}
-.f-n{display:flex;gap:6px;align-items:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.f-w{grid-column:1/-1;font-size:11.5px;line-height:1.45}
-.err{display:flex;gap:10px;padding:12px;border-radius:12px;background:color-mix(in srgb,var(--bad) 9%,var(--card));color:var(--tx);margin:0 0 12px}
+.err{display:flex;gap:10px;padding:12px;border-radius:12px;background:color-mix(in srgb,var(--bad) 9%,transparent);border:1px solid color-mix(in srgb,var(--bad) 26%,transparent);color:var(--tx);margin:0 0 12px}
 .err>.ic{color:var(--bad);margin-top:2px}.err b{font-size:13px}.err p{margin:2px 0 0;color:var(--tx2);font-size:12.5px}
 .err details{margin-top:6px;font-size:11.5px;color:var(--tx3)}.err code{word-break:break-all}
 .err-acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
 `;
 
 export const POPUP_CSS = `${BASE_CSS}${ROUTE_CSS}${RECEIPT_CSS}
-body{width:392px}
-.pop .stats{grid-template-columns:repeat(3,1fr)}
-.pop{width:392px;min-height:200px;max-height:600px;display:flex;flex-direction:column;background:var(--bg)}
-.hd{display:flex;align-items:center;justify-content:space-between;padding:12px 14px 10px 18px;border-bottom:1px solid var(--line)}
-.brand{display:flex;align-items:center;gap:7px}.brand b{font-size:14.5px;letter-spacing:-.02em}.brand .zh{font-size:13px;color:var(--tx2)}
-.ver{font-size:10.5px;color:var(--tx3);margin-left:2px}
-.tools{display:flex;gap:2px}.icon-btn.txt{font-size:11.5px;font-weight:700;width:34px}
-.body{flex:1;overflow-y:auto;padding:14px 18px 6px;scrollbar-width:thin}
-.logo{display:inline-grid;place-items:center;background:var(--tilebg);border-radius:7px;box-shadow:0 0 0 1px var(--line);flex:none}.logo img{border-radius:4px;display:block}
-.sep{margin:0 5px;color:var(--tx3)}
-.now{padding:2px 0 14px}
-.now-row{display:flex;gap:11px;align-items:center;margin-top:7px}
-.now-body{min-width:0}.now-t{font-size:14px;font-weight:600;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.now-m{font-size:12px;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.now.empty{display:flex;gap:12px;align-items:flex-start;padding:6px 0 16px}.now.empty .now-t{white-space:normal}.now.empty .now-m{white-space:normal;line-height:1.55;margin-top:3px}
-.now-ic{width:40px;height:40px;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);display:grid;place-items:center;flex:none}
-.row-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
-.link{display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--tx2);font-weight:500;padding:2px 4px;border-radius:6px}.link:hover{color:var(--tx);background:var(--hover)}
-.tgs{padding-bottom:14px}
-.tg-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.tg{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 4px 10px;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);transition:box-shadow var(--fast) var(--ease),background var(--fast),transform var(--fast) var(--ease)}
-.tg:hover:not(:disabled){background:var(--hover);transform:translateY(-1px)}
-.tg.on{box-shadow:inset 0 0 0 1.5px var(--acc),0 0 0 3px var(--accsoft)}
-.tg-n{font-size:11.5px;font-weight:550;white-space:nowrap}.tg-s{font-size:10px;color:var(--tx3);margin-top:-4px}
-.tg:disabled{opacity:.5}
-.pin{position:absolute;top:4px;right:4px;width:18px;height:18px;border-radius:5px;display:grid;place-items:center;color:var(--tx3);opacity:0;transition:opacity var(--fast)}
-.tg:hover .pin,.pin.on,.tg:focus-visible .pin{opacity:1}.pin.on{color:var(--acc)}
-.cta-wrap{padding:2px 0 10px;position:sticky;top:-14px;background:linear-gradient(var(--bg) 70%,transparent);z-index:2}
-.kbd-hint{text-align:center;font-size:11px;margin-top:6px}
-.sec{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:2px 0 4px}
-.sec-wrap{position:relative;display:grid}
-.sec-b{display:flex;flex-direction:column;align-items:center;gap:5px;padding:9px 2px;border-radius:10px;color:var(--tx2);font-size:11px;font-weight:550;text-align:center;line-height:1.25;transition:background var(--fast),color var(--fast)}
-.sec-b:hover:not(:disabled){background:var(--hover);color:var(--tx)}
-.place-note{font-size:11px;text-align:center;margin:0 0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.menu{position:absolute;right:0;top:calc(100% + 4px);min-width:220px;background:var(--card);border-radius:12px;box-shadow:var(--shadow);padding:5px;z-index:20;animation:rise var(--fast) var(--ease)}
-.menu button{display:block;width:100%;text-align:left;padding:8px 10px;border-radius:8px;font-size:12.5px}.menu button:hover{background:var(--hover)}
-.menu hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
-.sec.two{grid-template-columns:1fr 1fr;gap:8px;padding:2px 0 10px}
-.sec.two .sec-b{flex-direction:row;justify-content:center;gap:8px;height:38px;padding:0 10px;font-size:12.5px;box-shadow:inset 0 0 0 1px var(--line);white-space:nowrap}
-.sec.two .sec-b span{overflow:hidden;text-overflow:ellipsis}
-.menu.more{min-width:248px;top:auto;bottom:calc(100% + 6px);left:auto;right:0}
-.menu.more>button{display:flex;align-items:center;gap:10px;padding:7px 10px}
-.menu.more>button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.menu.more button:disabled{opacity:.45;cursor:default}
-.menu-h{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--tx3);padding:8px 10px 4px}
-.menu-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;padding:0 4px 2px}
-.menu-grid button{text-align:center!important;padding:6px 2px!important;font-size:11px!important;box-shadow:inset 0 0 0 1px var(--line)}
-.rc-lines{list-style:none;margin:10px 0 8px;padding:0;display:grid;gap:6px}
-.rc-lines li{display:flex;gap:8px;align-items:center;font-size:13px}
-.rc-lines li::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--ok);flex:none}
-.rc-lines li.warn::before{background:var(--warn)}.rc-lines li.info::before{background:var(--acc2)}
-.rc-more{margin-top:6px;border-top:1px solid var(--line);padding-top:8px}
-.rc-more>summary{cursor:pointer;font-size:12.5px;color:var(--tx2);list-style:none;padding:4px 0 8px}
-.rc-more>summary::-webkit-details-marker{display:none}
-.rc-more>summary::after{content:' ›';color:var(--tx3)}.rc-more[open]>summary::after{content:' ‹'}
-.recent{border-top:1px solid var(--line);padding:12px 0 6px}
-.recent ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
-.rc{position:relative;display:flex;align-items:center;border-radius:10px;transition:background var(--fast)}
-.rc:hover{background:var(--hover)}
-.rc-main{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:8px 8px;text-align:left}
-.rc-body{flex:1;min-width:0;display:flex;flex-direction:column}
-.rc-t{font-size:12.5px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rc-m{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rc-acts{position:absolute;right:6px;display:flex;gap:1px;opacity:0;background:var(--hover);border-radius:8px;transition:opacity var(--fast)}
-.rc:hover .rc-acts,.rc:focus-within .rc-acts{opacity:1}
-.icon-btn.sm{width:26px;height:26px}
-.rc-empty{font-size:12px;line-height:1.55;padding:6px 0 4px}
-.ft{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 18px 11px;border-top:1px solid var(--line);font-size:11px;color:var(--tx3)}
-.ft a{color:var(--tx3);display:grid;place-items:center;width:24px;height:24px;border-radius:6px}.ft a:hover{color:var(--tx);background:var(--hover)}
+html,body{background:transparent}
+body{width:360px}
+.pop{width:360px;max-height:600px;display:flex;flex-direction:column;background:var(--wash);background-color:var(--bg);font-size:13px;line-height:1.45}
+.ferry button:disabled{opacity:1}
+.hd{display:flex;align-items:center;gap:9px;padding:14px 16px 10px}
+.brandmark{width:30px;height:30px;border-radius:8px;box-shadow:0 4px 12px -4px rgba(0,0,0,.45)}
+.brand{display:flex;align-items:baseline;gap:6px}
+.brand b{font-weight:700;font-size:15.5px;letter-spacing:-.01em}
+.brand .zh{font-family:${SERIF_STACK};font-weight:700;font-size:16.5px;background:linear-gradient(120deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.ver{font-size:10.5px;color:var(--tx3);font-weight:500;white-space:nowrap}
+.sp{flex:1}
+.ib{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;color:var(--tx2);border:1px solid var(--line)!important;background:var(--panel)!important;flex:none}
+.ib:hover,.pill:hover{color:var(--tx);border-color:var(--line2)!important}
+.pill{height:28px;padding:0 10px!important;border-radius:9px;font-size:11.5px;font-weight:600;color:var(--tx2);border:1px solid var(--line)!important;background:var(--panel)!important;white-space:nowrap}
+.body{flex:1;overflow-y:auto;padding:0 16px 14px;scrollbar-width:thin}
+.src{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:12px;display:flex;gap:11px;align-items:center}
+.logo{border-radius:10px;overflow:hidden;flex:none;display:grid;place-items:center;background:var(--tilebg);box-shadow:0 0 0 1px var(--line)}
+.logo img{width:100%;height:100%;object-fit:cover;display:block}
+.logo.ghost{width:34px;height:34px;background:var(--panel2);color:var(--tx2);box-shadow:none}
+.src .t{font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.src .m{font-size:11.5px;color:var(--tx2);margin-top:2px;display:flex;gap:6px;align-items:center;white-space:nowrap;overflow:hidden}
+.src .m.wrap{white-space:normal;line-height:1.5;display:block}
+.src.empty{align-items:flex-start}.src.empty .t{white-space:normal}
+.pop .dot{width:3px;height:3px;border-radius:50%;background:var(--tx3);flex:none}
+.badge{font-size:10.5px;font-weight:600;padding:3px 8px;border-radius:999px;color:var(--ok);background:color-mix(in srgb,var(--ok) 15%,transparent);white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.tg{border:1px solid var(--line)!important;background:var(--panel)!important;border-radius:12px;padding:10px 4px 8px!important;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;color:var(--tx2);font-weight:500;position:relative;text-align:center;transition:transform .12s ease,border-color .12s ease}
+.tg:hover:not(:disabled){border-color:var(--line2)!important;transform:translateY(-1px)}
+.tg .logo{border-radius:8px}
+.tg span{white-space:nowrap}
+.tg.on{color:var(--tx);font-weight:600;border:1.5px solid transparent!important;background:linear-gradient(var(--bg2),var(--bg2)) padding-box,linear-gradient(135deg,var(--acc),var(--acc2)) border-box!important;box-shadow:0 8px 20px -10px color-mix(in srgb,var(--acc) 70%,transparent)}
+.tg.on::after{content:"";position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--acc)}
+.tg.self{opacity:.45;cursor:not-allowed}
+.cta{margin-top:14px;width:100%;height:46px;border-radius:13px;display:flex;align-items:center;justify-content:center;gap:9px;font-weight:700;font-size:14px;color:var(--onacc)!important;background:linear-gradient(110deg,var(--acc) 0%,var(--acc2) 100%)!important;box-shadow:var(--glow);position:relative;overflow:hidden;transition:filter .15s ease,transform .1s ease}
+.cta::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.26),transparent 55%);pointer-events:none}
+.cta:hover:not(:disabled){filter:brightness(1.06)}
+.cta:active:not(:disabled){transform:translateY(1px)}
+.cta:disabled:not(.busy){background:var(--panel2)!important;color:var(--tx3)!important;box-shadow:none}
+.cta:disabled:not(.busy)::before{display:none}
+.cta .k{font-size:10.5px;font-weight:600;opacity:.75;border:1px solid currentColor;border-radius:5px;padding:0 5px;margin-left:2px}
+.cta.ghost-cta{background:var(--panel)!important;color:var(--tx)!important;box-shadow:none;border:1px solid var(--line2)!important;font-weight:600;height:40px;margin-top:10px}
+.cta.ghost-cta::before{display:none}
+.spin{width:15px;height:15px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.row2{display:flex;gap:7px;margin-top:8px}
+.row2>*{flex:1;min-width:0}
+.sec{width:100%;height:36px;border-radius:11px;border:1px solid var(--line)!important;background:var(--panel)!important;display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;font-weight:550;white-space:nowrap;padding:0 6px!important;overflow:hidden}
+.sec .ic{color:var(--tx2)}
+.sec:hover:not(:disabled),.sec.open{border-color:var(--line2)!important}
+.sec:disabled{opacity:.45}
+.mwrap{position:relative}
+.menu{position:absolute;right:0;bottom:42px;z-index:5;min-width:250px;padding:6px;border-radius:13px;background:var(--solid);border:1px solid var(--line2);box-shadow:var(--shadow);animation:rise var(--fast) var(--ease)}
+.menu>button{display:flex;width:100%;align-items:center;gap:9px;padding:9px 10px!important;border-radius:9px;font-size:12.5px;text-align:left}
+.menu>button .ic{color:var(--tx2)}
+.menu button:hover:not(:disabled){background:var(--panel2)!important}
+.menu button:disabled{opacity:.45}
+.menu-h{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--tx3);padding:8px 10px 4px}
+.menu-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding:0 4px 4px}
+.menu-grid button{text-align:center;padding:6px 2px!important;font-size:11px;font-weight:600;border:1px solid var(--line)!important;border-radius:8px}
+.rc{display:flex;flex-direction:column;gap:6px}
+.ri{position:relative;border-radius:12px;border:1px solid var(--line);background:var(--panel)}
+.ri.cur{border-color:color-mix(in srgb,var(--acc) 45%,transparent);background:color-mix(in srgb,var(--acc) 7%,var(--panel))}
+.ri-main{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px!important;text-align:left}
+.ri .logo{border-radius:7px}
+.ri .t{display:block;font-size:12.5px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ri .m{display:block;font-size:10.5px;color:var(--tx3);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ri .ago{color:var(--tx3);font-size:10.5px;white-space:nowrap}
+.ri-acts{position:absolute;right:6px;top:50%;transform:translateY(-50%);display:flex;gap:2px;opacity:0;transition:opacity .12s;background:var(--solid);border-radius:8px;padding:2px}
+.ri-acts button{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--tx2)}
+.ri-acts button:hover{background:var(--panel2);color:var(--tx)}.ri-acts .rm:hover{color:var(--bad)}
+.ri:hover .ri-acts,.ri:focus-within .ri-acts{opacity:1}
+.ri:hover .ago,.ri:focus-within .ago{visibility:hidden}
+.ft{display:flex;align-items:center;gap:8px;padding:10px 16px;border-top:1px solid var(--line);font-size:10.5px;color:var(--tx3)}
+.ft a{color:var(--tx2);text-decoration:none;display:flex;align-items:center;gap:5px}
+.ft a:hover{color:var(--tx)}
+.lock{display:flex;align-items:center;gap:6px}
+.lock i{width:6px;height:6px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 22%,transparent);flex:none}
+.link{color:var(--tx3)}
 .prog{padding:6px 0 4px;text-align:center}
 .prog-t{font-size:15px;font-weight:650;letter-spacing:-.01em}.prog-s{font-size:12px;margin:2px 0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .steps{list-style:none;margin:6px auto 10px;padding:0;display:grid;gap:7px;text-align:left;max-width:280px}
@@ -511,15 +539,17 @@ body{width:392px}
 .ps-ic{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;box-shadow:inset 0 0 0 1.5px var(--line2);flex:none}
 .ps.active{color:var(--tx)}.ps.active .ps-ic{box-shadow:inset 0 0 0 1.5px var(--acc)}
 .ps.active .ps-ic::after{content:'';width:6px;height:6px;border-radius:50%;background:var(--acc);animation:pulse 1.2s ease-in-out infinite}
-.ps.done{color:var(--tx2)}.ps.done .ps-ic{background:var(--acc);color:var(--onacc);box-shadow:none}
+.ps.done{color:var(--tx2)}.ps.done .ps-ic{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--onacc);box-shadow:none}
 .ps.fail{color:var(--bad)}.ps.fail .ps-ic{background:var(--bad);color:#fff;box-shadow:none}
 @keyframes pulse{50%{transform:scale(.6);opacity:.5}}
-.prog-acts,.rc-acts{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;padding:6px 0 12px}
-.rc-acts{justify-content:flex-start}
+.prog-acts{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;padding:6px 0 12px}
+.btn{background:var(--panel);box-shadow:inset 0 0 0 1px var(--line2)}
+.btn.primary{background:linear-gradient(110deg,var(--acc),var(--acc2));color:var(--onacc)}
 .notice,.len{text-align:center;padding:14px 6px 10px;display:grid;gap:10px;justify-items:center}
 .notice h2,.len h2{font-size:16px;margin:0;letter-spacing:-.01em}.notice p,.len p{margin:0;font-size:12.5px;line-height:1.6;color:var(--tx2)}
 .notice>.ic{color:var(--acc)}.len>.ic{color:var(--warn)}
 .len-stats{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;font-size:12px;color:var(--tx2)}
 .len-opts{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
-.opt{padding:10px;border-radius:10px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);font-size:12.5px;font-weight:550;transition:background var(--fast)}.opt:hover{background:var(--hover)}
+.opt{padding:10px;border-radius:11px;background:var(--panel);border:1px solid var(--line);font-size:12.5px;font-weight:550;transition:border-color var(--fast)}.opt:hover{border-color:var(--line2)}
+.toast{background:var(--solid);color:var(--tx);border:1px solid var(--line2)}
 `;

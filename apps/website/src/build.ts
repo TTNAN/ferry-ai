@@ -123,7 +123,7 @@ function home(lang: Lang): Page {
     </svg>
     <span class="tag tl" aria-hidden="true">${T('从', 'FROM')} · CHATGPT</span>
     <span class="tag tr" aria-hidden="true">${T('到', 'TO')} · CLAUDE</span>
-    <img class="popup" fetchpriority="high" src="/img/home-dark-${lang}.webp" width="360" height="638" alt="${T('Ferry 弹窗：当前对话、目标平台和“带到 Claude”按钮', 'The Ferry popup: the current chat, target platforms and the Take it to Claude button')}">
+    <img class="popup" fetchpriority="high" src="/img/home-dark-${lang}.webp" width="360" height="600" alt="${T('Ferry 弹窗：当前对话、目标平台和“带到 Claude”按钮', 'The Ferry popup: the current chat, target platforms and the Take it to Claude button')}">
   </div>
 </header>
 
@@ -134,7 +134,7 @@ function home(lang: Lang): Page {
     <p class="sub">${T('全部在你的浏览器里完成，用的是你自己的登录。', 'Everything runs in your browser, under your own login.')}</p>
     <ol class="steps">${steps}</ol>
   </div>
-  <img class="shot" src="/img/receipt-dark-${lang}.webp" width="360" height="${lang === 'zh' ? 804 : 821}" loading="lazy" alt="${T('逐字段回执：保留、转换、缺失各有几项', 'Per-field receipt: how many fields were preserved, converted or missing')}">
+  <img class="shot" src="/img/receipt-dark-${lang}.webp" width="360" height="560" loading="lazy" alt="${T('迁移回执：100% 已放入 Claude，逐项列出消息和附件', 'Transfer receipt: 100% placed in Claude, messages and files listed item by item')}">
 </div></section>
 
 <section><div class="wrap">

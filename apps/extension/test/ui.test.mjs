@@ -64,25 +64,27 @@ const base = (over = {}) => ({
 
 test('popup home: CTA names the target; no message count is shown before the chat is read', () => {
   const html = renderPopup(base());
-  assert.match(html, /Continue in Claude/);
+  assert.match(html, /Take it to Claude/);
   assert.match(html, /Plan &lt;b&gt;/);
-  assert.match(html, /Not read yet/);
+  assert.match(html, /Open in this tab/);
   assert.doesNotMatch(html, /\d+ messages/);
   const zh = renderPopup(base({ lang: 'zh', target: 'gemini' }));
-  assert.match(zh, /在 Gemini 中继续/);
-  assert.doesNotMatch(zh, /Continue in/);
+  assert.match(zh, /带走，在 Gemini 继续/);
+  assert.doesNotMatch(zh, /Take it to/);
 });
 
 test('popup home: the source platform is disabled, unsupported page disables actions', () => {
   const exp = renderPopup(base({ expanded: true }));
-  assert.match(exp, /data-id="chatgpt" disabled/);
+  assert.match(exp, /data-id="chatgpt"[^>]*disabled/);
   const none = renderPopup(base({ page: null }));
-  assert.match(none, /<button class="btn primary" disabled>Open an AI chat first/);
-  // Save, place, export and share now live in the More menu; they are still disabled without a chat page.
-  assert.doesNotMatch(none, /data-act="save"/);
-  const noneMenu = renderPopup(base({ page: null, menu: 'more' }));
-  assert.match(noneMenu, /data-act="save"\s+disabled/);
-  assert.match(renderPopup(base({})), /data-act="choose"/);
+  assert.match(none, /<button class="cta" disabled>Open an AI chat first/);
+  // The 0.1 row: take only, place here, export; take and place need a chat page.
+  assert.match(none, /data-act="save"\s+disabled/);
+  assert.match(none, /data-act="place"\s+disabled/);
+  // Choosing content and the export formats live in the Export menu.
+  assert.doesNotMatch(renderPopup(base({})), /data-act="choose"/);
+  assert.match(renderPopup(base({ menu: 'more' })), /data-act="choose"/);
+  assert.match(renderPopup(base({ page: null, menu: 'more' })), /data-act="choose"\s+disabled/);
 });
 
 test('popup progress: steps follow the real job status and failure shows the error with retry', () => {
@@ -114,13 +116,12 @@ test('receipt: three stages, partial outcome, problem files open with reasons', 
   assert.match(html, /28 messages placed in Claude/);
   assert.match(html, /1 file needs adding by hand/);
   assert.match(html, /<details class="rc-more">/);
-  assert.match(html, /28 \/ 28/);
-  assert.match(html, /1 \/ 2/);
+  assert.match(html, /<b class="num">28<\/b>/);
+  assert.match(html, /1<small>\/2<\/small>/);
   assert.match(html, /Read from source/);
   assert.match(html, /Saved locally/);
   assert.match(html, /Delivered to target/);
-  assert.match(html, /<details class="files" open>/);
-  assert.match(html, /files cannot travel as text/);
+  assert.match(html, /chip c-bad/);
   assert.match(html, /5k|5\.0k/);
 });
 
@@ -130,7 +131,7 @@ test('receipt: a paste never shows files as delivered; capture-only receipt says
   r.target.fileState = 'none';
   r.target.attachments = r.target.attachments.map((a) => ({ ...a, state: 'undelivered', via: 'none', reason: 'text-only' }));
   const html = receiptHtml({ from: 'chatgpt', to: 'claude', title: 'x', report: r, tokens: 10, fields: [] }, 'zh');
-  assert.match(html, /0 \/ 2/);
+  assert.match(html, /0<small>\/2<\/small>/);
   assert.match(html, /文本粘贴/);
   assert.doesNotMatch(html, /目标页已显示/);
   const saved = receiptHtml({ from: 'kimi', to: null, title: 'y', report: null, tokens: 10, fields: [], capture: { messages: 3, attachments: 0, attachmentsRead: 0, branches: 0, tokens: 10, bytes: 900, partial: false } }, 'en');

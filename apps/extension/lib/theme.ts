@@ -15,28 +15,35 @@ export function nextTheme(t: Theme): Theme {
   return THEMES[(THEMES.indexOf(t) + 1) % THEMES.length];
 }
 
-// Deep harbour at night: near-black blue, one teal accent, a quiet blue second.
+// The 0.1 look (he prefers it): midnight navy wash, a teal-to-blue accent taken from the sail logo.
+// --card/--hover/--accsoft/--sea are the names 0.2+ code uses; they map onto the 0.1 panels.
 const DARK = `
-  --bg:#0B1016; --bg2:#10171F; --card:#131B24; --hover:#1A2531; --panel:#131B24; --panel2:#1A2531;
-  --line:rgba(148,163,184,.12); --line2:rgba(148,163,184,.22);
-  --tx:#F4F7FA; --tx2:#94A3B8; --tx3:#98A7BB;
-  --acc:#2DD4BF; --acc2:#60A5FA; --onacc:#04201C; --accsoft:rgba(45,212,191,.12);
-  --ok:#34D399; --info:#60A5FA; --violet:#60A5FA; --warn:#FBBF24; --bad:#F87171; --muted:#3B4A5C;
-  --glow:0 0 0 1px rgba(45,212,191,.35), 0 8px 24px -12px rgba(45,212,191,.45);
-  --shadow:0 24px 48px -20px rgba(0,0,0,.7), 0 0 0 1px rgba(148,163,184,.10);
-  --wash:#0B1016; --sea:rgba(96,165,250,.10);
+  --bg:#070d1c; --bg2:#0f1b34; --panel:rgba(255,255,255,.045); --panel2:rgba(255,255,255,.08);
+  --card:rgba(255,255,255,.045); --hover:rgba(255,255,255,.08); --solid:#0f1b34;
+  --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.16);
+  --tx:#eef2fb; --tx2:#9aa6c0; --tx3:#7a86a1;
+  --acc:#35e0c2; --acc2:#3aa0ff; --onacc:#04121a; --accsoft:rgba(53,224,194,.14);
+  --ok:#35e0c2; --info:#3aa0ff; --violet:#a78bfa; --warn:#f5b84a; --bad:#ff6b7d; --muted:#56637f;
+  --glow:0 10px 28px -10px rgba(53,224,194,.5), 0 4px 14px -6px rgba(58,160,255,.5);
+  --shadow:0 24px 60px -18px rgba(0,0,0,.65), 0 0 0 1px rgba(255,255,255,.07);
+  --wash:radial-gradient(120% 60% at 100% 0%, rgba(58,160,255,.16), transparent 60%),
+         radial-gradient(90% 50% at 0% 0%, rgba(53,224,194,.12), transparent 60%),
+         linear-gradient(180deg,#0a1328 0%,#070d1c 60%);
+  --sea:rgba(58,160,255,.10);
   --tilebg:#ffffff; color-scheme: dark;`;
 
-// Morning harbour: paper white, ink text, a deeper teal for contrast on white.
 const LIGHT = `
-  --bg:#F7F9F9; --bg2:#FFFFFF; --card:#FFFFFF; --hover:#EEF2F3; --panel:#FFFFFF; --panel2:#EEF2F3;
-  --line:#E5E9ED; --line2:#D3DAE1;
-  --tx:#101820; --tx2:#5B6B7F; --tx3:#5D6D82;
-  --acc:#087C70; --acc2:#2563EB; --onacc:#FFFFFF; --accsoft:rgba(15,159,145,.10);
-  --ok:#059669; --info:#2563EB; --violet:#2563EB; --warn:#B45309; --bad:#DC2626; --muted:#CBD5E1;
-  --glow:0 0 0 1px rgba(15,159,145,.35), 0 8px 20px -12px rgba(15,159,145,.5);
-  --shadow:0 20px 44px -22px rgba(16,24,32,.28), 0 0 0 1px rgba(16,24,32,.06);
-  --wash:#F7F9F9; --sea:rgba(37,99,235,.07);
+  --bg:#f6f7fb; --bg2:#ffffff; --panel:#ffffff; --panel2:#eef1f7;
+  --card:#ffffff; --hover:#eef1f7; --solid:#ffffff;
+  --line:#e4e8f0; --line2:#cfd6e4;
+  --tx:#0b1530; --tx2:#566179; --tx3:#7a849a;
+  --acc:#0fb89c; --acc2:#2f7cf6; --onacc:#ffffff; --accsoft:rgba(15,184,156,.12);
+  --ok:#0ea88e; --info:#2f7cf6; --violet:#7c5cf0; --warn:#c98510; --bad:#e04a5f; --muted:#b9c1d2;
+  --glow:0 10px 24px -10px rgba(20,130,170,.55);
+  --shadow:0 24px 60px -22px rgba(20,35,80,.3), 0 0 0 1px rgba(15,30,70,.06);
+  --wash:radial-gradient(120% 50% at 100% 0%, rgba(47,124,246,.10), transparent 60%),
+         radial-gradient(90% 45% at 0% 0%, rgba(15,184,156,.10), transparent 60%), #f6f7fb;
+  --sea:rgba(47,124,246,.07);
   --tilebg:#ffffff; color-scheme: light;`;
 
 /** Token CSS for a root selector carrying data-theme. */
