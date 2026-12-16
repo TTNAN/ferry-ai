@@ -20,7 +20,8 @@ const part = report([att('m2/0', 'pricing-2026.pdf', 'accepted'), att('m9/0', 'r
 
 const CSS = `
 html,body{margin:0;height:100%;background:#03080F;font-family:Inter,'Noto Sans SC',system-ui,sans-serif;color:#F2F7FA;overflow:hidden}
-.desk{position:absolute;inset:0;background:radial-gradient(70% 60% at 30% 10%,rgba(66,232,202,.08),transparent 60%),radial-gradient(60% 50% at 90% 100%,rgba(102,199,237,.06),transparent 60%),#03080F}
+.desk{position:absolute;inset:-10%;animation:drift 23s linear both;background:radial-gradient(70% 60% at 30% 10%,rgba(66,232,202,.08),transparent 60%),radial-gradient(60% 50% at 90% 100%,rgba(102,199,237,.06),transparent 60%),#03080F}
+@keyframes drift{from{transform:translate3d(-2%,-1%,0) scale(1.02)}to{transform:translate3d(2%,1%,0) scale(1.06)}}
 .brw{position:absolute;left:90px;top:70px;width:1740px;height:900px;border-radius:16px;background:#0b1118;box-shadow:0 40px 90px -40px #000,0 0 0 1px rgba(163,228,245,.10);overflow:hidden}
 .bar{height:46px;display:flex;align-items:center;gap:10px;padding:0 14px;background:#0f1720;border-bottom:1px solid rgba(163,228,245,.08)}
 .dots{display:flex;gap:7px}.dots i{width:11px;height:11px;border-radius:50%;background:#2a3542}
