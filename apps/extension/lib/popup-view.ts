@@ -241,60 +241,115 @@ function whyOf(a: AttachmentDelivery, lang: Lang): string {
   return a.sourceReason ? `${base} ${a.sourceReason}` : base;
 }
 
-function ring(pct: number, tone: string, big: string, small: string): string {
-  const C = 2 * Math.PI * 24;
-  const off = C * (1 - Math.max(0, Math.min(100, pct)) / 100);
-  return `<div class="ring"><svg width="60" height="60" viewBox="0 0 58 58" aria-hidden="true">
-    <defs><linearGradient id="ferry-rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--acc)"/><stop offset="1" stop-color="var(--acc2)"/></linearGradient></defs>
-    <circle cx="29" cy="29" r="24" fill="none" stroke="var(--panel2)" stroke-width="6"/>
-    <circle cx="29" cy="29" r="24" fill="none" stroke="${tone === 'ok' ? 'url(#ferry-rg)' : tone === 'info' ? 'var(--info)' : tone === 'warn' ? 'var(--warn)' : 'var(--bad)'}" stroke-width="6" stroke-linecap="round"
-      stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" transform="rotate(-90 29 29)"/></svg>
-    <div class="v"><b class="num">${esc(big)}</b><small>${esc(small)}</small></div></div>`;
+export type ItemState = 'ok' | 'pending' | 'lost' | 'partial' | 'muted';
+export interface StatusItem { key: 'messages' | 'files' | 'branches'; state: ItemState; label: string; value: string }
+/** The worst state across the rows: 'ready' only when nothing is pending, partial or lost. */
+export type Overall = 'ready' | 'check' | 'partial' | 'lost' | 'failed' | 'saved' | 'saved-partial';
+export interface ReceiptStatus { items: StatusItem[]; overall: Overall; line: string; pending: number; lost: number }
+
+/**
+ * Per-item status for the receipt. There is no combined percentage on
+ * purpose: one lost file among a thousand placed messages must still read as
+ * a warning, and a file still uploading is never counted as delivered.
+ */
+export function receiptStatus(m: Pick<ReceiptModel, 'report' | 'capture'>, lang: Lang): ReceiptStatus {
+  const L = lang;
+  const r = m.report;
+  const items: StatusItem[] = [];
+  if (!r) {
+    const cap = m.capture;
+    const msgs = cap?.messages ?? 0;
+    items.push({ key: 'messages', state: cap?.partial ? 'partial' : 'ok', label: t(L, 'rsMessages'), value: t(L, 'rsOf', msgs, msgs) });
+    if (cap?.attachments) {
+      const notRead = cap.attachments - cap.attachmentsRead;
+      items.push({ key: 'files', state: notRead ? 'lost' : 'ok', label: t(L, 'rsFiles'), value: notRead ? `${t(L, 'rsOf', cap.attachmentsRead, cap.attachments)} · ${t(L, 'rsNotRead', notRead)}` : t(L, 'rsOf', cap.attachmentsRead, cap.attachments) });
+    }
+    if (cap?.branches) items.push({ key: 'branches', state: 'ok', label: t(L, 'rsBranches'), value: t(L, 'rsOf', cap.branches, cap.branches) });
+    const lost = items.some((i) => i.state === 'lost') ? cap!.attachments - cap!.attachmentsRead : 0;
+    const bad = lost || cap?.partial;
+    return { items, overall: bad ? 'saved-partial' : 'saved', line: lost ? t(L, 'rsNotRead', lost) : cap?.partial ? t(L, 's1partial') : t(L, 'rsSaved'), pending: 0, lost };
+  }
+  const c = reportCounts(r);
+  const outcome = reportOutcome(r);
+  const fileBased = r.target.format !== null && r.target.format !== 'paste';
+  const fs = r.target.fileState;
+  // Messages: in the archive / transcript file they share the file's fate; pasted, they are in the composer.
+  const archived = r.archive.messages;
+  const picked = archived < r.source.messages ? ` · ${t(L, 'rsPicked', archived, r.source.messages)}` : '';
+  const placed = r.target.messagesPlaced;
+  let mState: ItemState;
+  if (!placed) mState = archived ? 'lost' : 'ok';
+  else if (fileBased && (fs === 'submitted' || fs === 'unverified')) mState = 'pending';
+  else if (fileBased && fs === 'rejected') mState = 'lost';
+  else mState = placed < archived ? 'partial' : 'ok';
+  const mValue = !placed && archived ? t(L, 'rsNotPlaced') : mState === 'pending' ? `${t(L, 'rsOf', placed, archived)} · ${t(L, 'rsWithFile')}` : t(L, 'rsOf', placed, archived);
+  items.push({ key: 'messages', state: mState, label: t(L, 'rsMessages'), value: mValue + picked });
+  const counted = c.attachmentsTotal - c.excluded;
+  if (counted > 0) {
+    const fState: ItemState = c.failed ? 'lost' : c.pending ? 'pending' : 'ok';
+    const parts = [t(L, 'rsOf', c.delivered, counted)];
+    if (c.pending) parts.push(t(L, 'rsPending', c.pending));
+    if (c.failed) parts.push(t(L, 'rsLost', c.failed));
+    items.push({ key: 'files', state: fState, label: t(L, 'rsFiles'), value: c.pending && !c.delivered && !c.failed ? t(L, 'rsPending', c.pending) : parts.join(' · ') });
+  }
+  if (r.source.branches) {
+    // Branches travel only inside the archive file; a paste or transcript leaves them in the local archive.
+    const b = r.source.branches;
+    const bState: ItemState = r.target.format !== 'zip' ? 'muted' : fs === 'accepted' ? 'ok' : fs === 'rejected' || fs === 'none' ? 'lost' : 'pending';
+    items.push({ key: 'branches', state: bState, label: t(L, 'rsBranches'), value: bState === 'muted' ? t(L, 'rsLocalOnly') : bState === 'ok' ? t(L, 'rsOf', b, b) : bState === 'pending' ? `${t(L, 'rsOf', b, b)} · ${t(L, 'rsWithFile')}` : t(L, 'rsNotPlaced') });
+  }
+  const pending = items.filter((i) => i.state === 'pending').length;
+  const lostFiles = c.failed;
+  const overall: Overall = outcome === 'failed' ? 'failed'
+    : lostFiles || items.some((i) => i.state === 'lost') ? 'lost'
+    : items.some((i) => i.state === 'partial') || r.source.partial ? 'partial'
+    : pending || outcome === 'pending' ? 'check'
+    : outcome === 'done' ? 'ready' : 'partial';
+  const line = overall === 'failed' ? t(L, 'rsFailed')
+    : overall === 'lost' ? (lostFiles ? t(L, 'rsLostLine', lostFiles) : t(L, 'rsMsgsShort'))
+    : overall === 'partial' ? (r.source.partial ? t(L, 's1partial') : t(L, 'rsMsgsShort'))
+    : overall === 'check' ? t(L, 'rsCheck')
+    : t(L, 'rsReady');
+  return { items, overall, line, pending, lost: lostFiles };
 }
 
-/** The transfer receipt in the 0.1 look: ring and headline, four numbers, an item-by-item bar and list, the full detail folded. */
+const ROW_ICON: Record<ItemState, (s?: number) => string> = { ok: I.check, pending: I.clock, lost: I.x, partial: I.alert, muted: I.save };
+const ROW_CLS: Record<ItemState, string> = { ok: 'c-ok', pending: 'c-info', lost: 'c-bad', partial: 'c-warn', muted: 'c-m' };
+
+function statusRows(st: ReceiptStatus): string {
+  return `<div class="det rs">${st.items.map((i) => `<div class="ln" data-state="${i.state}"><span class="chip ${ROW_CLS[i.state]}">${ROW_ICON[i.state](11)}</span><span class="grow">${esc(i.label)}</span><span class="n rs-v ${ROW_CLS[i.state]}" title="${esc(i.value)}">${esc(i.value)}</span></div>`).join('')}</div>`;
+}
+
+/** The transfer receipt in the 0.1 look: headline, one status row per item (no combined percentage), an item-by-item bar and list, the full detail folded. */
 export function receiptHtml(m: ReceiptModel, lang: Lang): string {
   const L = lang;
   const zh = L === 'zh';
   const r = m.report;
-  const c = r ? reportCounts(r) : null;
   const outcome = r ? reportOutcome(r) : 'saved';
   const toName = m.to ? pname(m.to, L) : '';
-  const tone = outcome === 'done' || outcome === 'saved' ? 'ok' : outcome === 'pending' ? 'info' : outcome === 'partial' ? 'warn' : 'bad';
+  const st = receiptStatus(m, L);
+  // Tone follows the worst row, never an average.
+  const tone = st.overall === 'ready' || st.overall === 'saved' ? 'ok' : st.overall === 'check' ? 'info' : st.overall === 'failed' ? 'bad' : 'warn';
   const cap = m.capture;
-  const msgsRead = r ? r.source.messages : cap?.messages ?? 0;
   const msgsPlaced = r ? r.target.messagesPlaced : cap?.messages ?? 0;
-  const filesTotal = r ? c!.attachmentsTotal : cap?.attachments ?? 0;
-  const filesOk = r ? c!.delivered + c!.pending : cap?.attachmentsRead ?? 0;
-  const branches = r ? r.source.branches : cap?.branches ?? 0;
-  const bytes = r ? r.archive.bytes : cap?.bytes ?? 0;
   const atts = r ? r.target.attachments : [];
-  const problems = atts.filter((a) => a.state !== 'accepted');
-  const missing = problems.filter((a) => a.state === 'rejected' || a.state === 'undelivered').length;
-  const pendingN = problems.filter((a) => a.state === 'submitted' || a.state === 'unverified').length;
   const partialCap = !r && !!cap?.partial;
-  const total = Math.max(1, msgsRead + filesTotal);
-  const pct = outcome === 'failed' ? 0 : Math.round(((msgsPlaced + filesOk) / total) * 100);
   const headline = !r ? (partialCap ? S.capturedPartial[L] : S.verified[L])
-    : outcome === 'done' ? (zh ? `已放入 ${toName}` : `Placed in ${toName}`)
-    : outcome === 'pending' ? (zh ? `已放入 ${toName} · 附件待确认` : `Placed in ${toName} · files unconfirmed`)
-    : outcome === 'partial' ? (zh ? `${msgsPlaced} 条消息已放入 ${toName}` : `${msgsPlaced} messages placed in ${toName}`)
-    : (zh ? `没能放入 ${toName}` : `Could not place it in ${toName}`);
-  const small = outcome === 'failed' ? (zh ? '未送达' : 'not placed') : outcome === 'pending' ? (zh ? '待确认' : 'unconfirmed') : (missing || partialCap) ? S.someLoss[L] : S.noLoss[L];
+    : st.overall === 'ready' ? (zh ? `已放入 ${toName}` : `Placed in ${toName}`)
+    : st.overall === 'check' ? (zh ? `已放入 ${toName} · 附件待确认` : `Placed in ${toName} · files unconfirmed`)
+    : st.overall === 'failed' ? (zh ? `没能放入 ${toName}` : `Could not place it in ${toName}`)
+    : (zh ? `${msgsPlaced} 条消息已放入 ${toName}` : `${msgsPlaced} messages placed in ${toName}`);
   const mark = tone === 'ok' ? `<span class="okc">${I.check(15)}</span>` : tone === 'info' ? `<span class="okc info">${I.clock(15)}</span>` : `<span class="okc warn">${I.alert(15)}</span>`;
   const route = `${esc(pname(m.from, L))}${m.to ? ` → ${esc(toName)}` : r ? '' : ` · ${esc(t(L, 'rcSaved'))}`}${m.tokens ? ` · ${esc(S.tokensMeta[L](fmtTokens(m.tokens, L)))}` : ''}`;
-  const head = `<div class="ok-hd">${ring(pct, tone, outcome === 'failed' ? '0%' : `${pct}%`, small)}
+  const head = `<div class="ok-hd">
     <div class="grow"><h3>${esc(headline)}${mark}</h3><p class="tt">${esc(m.title ?? t(L, 'untitled'))}</p><p>${route}</p></div></div>`;
-  const kb = fmtSize(bytes).replace(/ (B|KB|MB|GB)$/, '<small> $1</small>');
-  const stats = `<div class="stats">
-    <div class="st${r && msgsPlaced < msgsRead ? ' warn' : ''}"><b class="num">${msgsPlaced}</b><span>${esc(S.statMsgs[L])}</span></div>
-    <div class="st${missing ? ' warn' : ''}"><b class="num">${filesTotal ? `${filesOk}<small>/${filesTotal}</small>` : 0}</b><span>${esc(S.statAtt[L])}</span></div>
-    <div class="st"><b class="num">${branches}</b><span>${esc(S.statBranches[L])}</span></div>
-    <div class="st"><b class="num">${kb}</b><span>${esc(S.statSize[L])}</span></div></div>`;
+  const stats = statusRows(st);
   // Item by item: messages, every file, and any technical field the capture could not keep.
   type Row = { cls: string; chip: string; label: string; right: string };
   const rows: Row[] = [];
-  if (r) rows.push({ cls: msgsPlaced < msgsRead ? 'c-warn' : 'c-ok', chip: msgsPlaced < msgsRead ? (zh ? '部分' : 'Partial') : (zh ? '已放入' : 'Placed'), label: zh ? `${msgsPlaced} 条消息` : `${msgsPlaced} messages`, right: r.target.format === 'zip' ? t(L, 'howZip') : r.target.format === 'transcript-md' ? t(L, 'howMd') : r.target.format === 'transcript-txt' ? t(L, 'howTxt') : t(L, 'howPaste') });
+  const mItem = st.items[0];
+  const M_CHIP: Record<ItemState, [string, string]> = { ok: ['已放入', 'Placed'], pending: ['待确认', 'Pending'], partial: ['部分', 'Partial'], lost: ['没带上', 'Not delivered'], muted: ['', ''] };
+  if (r) rows.push({ cls: ROW_CLS[mItem.state], chip: M_CHIP[mItem.state][zh ? 0 : 1], label: zh ? `${msgsPlaced} 条消息` : `${msgsPlaced} messages`, right: r.target.format === 'zip' ? t(L, 'howZip') : r.target.format === 'transcript-md' ? t(L, 'howMd') : r.target.format === 'transcript-txt' ? t(L, 'howTxt') : t(L, 'howPaste') });
   const ST: Record<string, [string, string]> = { accepted: ['c-ok', 'stAccepted'], submitted: ['c-info', 'stSubmitted'], unverified: ['c-info', 'stUnverified'], rejected: ['c-bad', 'stRejected'], undelivered: ['c-bad', 'stUndelivered'], excluded: ['c-m', 'stExcluded'] };
   for (const a of atts) rows.push({ cls: ST[a.state][0], chip: t(L, ST[a.state][1] as never), label: a.filename, right: whyOf(a, L) });
   const FIELD: Record<string, [string, string]> = { converted: ['c-info', 'fConverted'], 'raw-retained': ['c-violet', 'fRaw'], unobservable: ['c-warn', 'fUnobservable'], lost: ['c-bad', 'fLost'], 'not-provided': ['c-m', 'fNotProvided'] };
@@ -311,10 +366,10 @@ export function receiptHtml(m: ReceiptModel, lang: Lang): string {
       ${shown.length ? `<div class="det">${shown.map((x) => `<div class="ln"><span class="chip ${x.cls}">${esc(x.chip)}</span><span class="grow ell" title="${esc(x.label)}">${esc(x.label)}</span><span class="n" title="${esc(x.right)}">${esc(x.right)}</span></div>`).join('')}${rows.length > shown.length ? `<div class="ln more">${esc(S.moreItems[L](rows.length - shown.length))}</div>` : ''}</div>` : ''}`
     : '';
   const err = r?.target.error && r.target.error.code !== 'VERIFICATION_UNKNOWN' ? errorText(r.target.error, L) : null;
+  const ntone = st.overall === 'ready' || st.overall === 'saved' ? 'n-ok' : st.overall === 'check' ? 'n-info' : 'n-warn';
   const note = err
     ? `<div class="note n-err">${I.alert(14)}<span><b>${esc(err.title)}</b><br>${esc(err.fix)}</span></div>`
-    : r ? `<div class="note ${pendingN ? 'n-info' : missing ? 'n-warn' : 'n-ok'}">${pendingN ? I.clock(14) : missing ? I.alert(14) : I.check(14)}<span>${esc(pendingN ? (zh ? '附件状态待确认：请在目标页面看一眼上传是否完成，再自己点发送。' : 'File status unconfirmed: check on the target page that the upload finished, then press send yourself.') : missing ? (zh ? `${missing} 个附件需要手动补充，原因写在上面。检查后自己点发送。` : `${missing} ${missing === 1 ? 'file needs' : 'files need'} adding by hand; the reason is above. Review, then press send yourself.`) : (zh ? '等你检查后自己点发送。' : 'Review it and press send yourself.'))}</span></div>`
-    : '';
+    : `<div class="note rs-line ${ntone}" data-overall="${st.overall}">${ntone === 'n-ok' ? I.check(14) : ntone === 'n-info' ? I.clock(14) : I.alert(14)}<span>${esc(st.line)}</span></div>`;
   const stages = r
     ? `<ol class="stages">
         <li class="sg done"><span class="sg-n">1</span><div><b>${esc(t(L, 'stage1'))}</b><p>${esc(t(L, 's1line', r.source.messages, r.source.attachments, r.source.attachmentsRead))}${r.source.partial ? ` <span class="warn-t">${esc(t(L, 's1partial'))}</span>` : ''}</p></div></li>
@@ -396,10 +451,6 @@ export const RECEIPT_CSS = `
 .grow{flex:1;min-width:0}.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rcpt{padding:2px 0 0}
 .ok-hd{display:flex;align-items:center;gap:12px;margin-top:2px}
-.ring{width:60px;height:60px;flex:none;position:relative}
-.ring .v{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
-.ring .v b{font-size:12.5px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
-.ring .v small{font-size:9px;font-weight:600;color:var(--tx3);white-space:nowrap}
 .ok-hd h3{margin:0;font-size:15px;font-weight:650;display:flex;align-items:center;gap:6px;line-height:1.3}
 .okc{color:var(--ok);display:flex;flex:none}.okc.warn{color:var(--warn)}.okc.info{color:var(--info)}
 .rcpt.bad .okc{color:var(--bad)}
@@ -422,6 +473,8 @@ export const RECEIPT_CSS = `
 .det .ln:first-child{border-top:0}
 .det .ln .n{color:var(--tx3);font-size:11px;white-space:nowrap;max-width:46%;overflow:hidden;text-overflow:ellipsis}
 .det .more{color:var(--tx3);justify-content:center}
+.det.rs{margin-top:12px}.det.rs .chip{display:grid;place-items:center;width:20px;height:20px;padding:0;border-radius:50%}.det.rs .ln{font-size:12px}
+.det .rs-v{background:none;font-weight:600}.det .rs-v.c-ok{color:var(--ok)}.det .rs-v.c-info{color:var(--info)}.det .rs-v.c-warn{color:var(--warn)}.det .rs-v.c-bad{color:var(--bad)}.det .rs-v.c-m{color:var(--tx3);font-weight:500}
 .chip.c-info{color:var(--info);background:color-mix(in srgb,var(--info) 14%,transparent)}
 .chip.c-ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
 .chip.c-warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 15%,transparent)}

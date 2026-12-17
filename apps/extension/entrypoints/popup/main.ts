@@ -10,6 +10,7 @@ import { t } from '../../lib/text';
 import { FerryRoute, ROUTE_CSS } from '../../lib/ui/route';
 import { fmtSize } from '../../lib/estimate';
 import type { CaptureReply } from '../../lib/messages';
+import { uploadGate } from '../../lib/upload-gate';
 
 const app = document.getElementById('app')!;
 const kv = browser.storage.local as never;
@@ -29,7 +30,8 @@ const state: PopupState = {
 let tabId: number | undefined;
 let route: FerryRoute | null = null;
 let routeJob = '';
-let pendingAfterNotice: (() => void) | null = null;
+/** Answers the open first-upload question (popup notice view). */
+let noticeAnswer: ((ok: boolean) => void) | null = null;
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
 function render() {
@@ -149,18 +151,25 @@ function watch(jobId: string) {
   void browser.storage.local.get(jobKey(jobId)).then((g) => apply(g[jobKey(jobId)] as TransferJob));
 }
 
-function needsNotice(then: () => void): boolean {
-  if (noticeSeen) return false;
-  pendingAfterNotice = then;
+/** Show the notice view and wait for "Got it" (true) or Cancel / Back (false). */
+function askInPopup(): Promise<boolean> {
+  noticeAnswer?.(false);
   state.view = 'notice';
   render();
-  return true;
+  return new Promise((resolve) => { noticeAnswer = resolve; });
+}
+/** The shared first-upload gate (lib/upload-gate): asked here before anything is read or placed. */
+async function uploadOk(): Promise<boolean> {
+  if (noticeSeen) return true;
+  const ok = await uploadGate(kv, askInPopup);
+  if (ok) noticeSeen = true;
+  return ok;
 }
 let noticeSeen = true;
 
 async function go() {
   if (!state.page || tabId === undefined) return;
-  if (needsNotice(() => void go())) return;
+  if (!(await uploadOk())) return;
   state.error = null;
   state.busy = 'go';
   state.view = 'progress';
@@ -272,7 +281,7 @@ const actions: Record<string, (el: HTMLElement, ev: Event) => void | Promise<voi
   },
   async place() {
     if (!state.current || !state.page || tabId === undefined) return;
-    if (needsNotice(() => void actions.place(app, new Event('x')))) return;
+    if (!(await uploadOk())) return;
     await startRecord(state.current.id, state.page.platform, tabId);
   },
   menu(el) {
@@ -302,7 +311,7 @@ const actions: Record<string, (el: HTMLElement, ev: Event) => void | Promise<voi
     const r = state.recent.find((x) => x.id === el.dataset.id);
     if (!r) return;
     const target = state.target !== r.platform ? state.target : defaultTarget(await readSettings(kv), r.platform);
-    if (needsNotice(() => void startRecord(r.id, target))) return;
+    if (!(await uploadOk())) return;
     await startRecord(r.id, target);
   },
   async delete(el) {
@@ -312,6 +321,9 @@ const actions: Record<string, (el: HTMLElement, ev: Event) => void | Promise<voi
     toast('ok', t(state.lang, 'deleted'));
   },
   back() {
+    const answer = noticeAnswer;
+    noticeAnswer = null;
+    answer?.(false);
     state.view = 'home';
     state.job = null;
     state.receipt = null;
@@ -355,13 +367,12 @@ const actions: Record<string, (el: HTMLElement, ev: Event) => void | Promise<voi
     else download(`${m.recordId.replace(/[^\w.-]+/g, '_')}-missing-files.zip`, createZip(entries), 'application/zip');
   },
   async 'notice-ok'() {
-    noticeSeen = true;
-    await writeSettings(kv, { uploadNoticeSeen: true });
+    // uploadGate stores the flag once this resolves true.
     state.view = 'home';
-    const next = pendingAfterNotice;
-    pendingAfterNotice = null;
     render();
-    next?.();
+    const answer = noticeAnswer;
+    noticeAnswer = null;
+    answer?.(true);
   },
 };
 

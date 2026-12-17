@@ -3,7 +3,8 @@ import { browser } from 'wxt/browser';
 import { type AttachmentRef, buildPreservationReport, pickFileInput, type Conversation, type DomSelectors, type FileInputLike, type SimpleMessageInput, createZip, buildArchiveEntries, collectFullHistory, captureWarnings, bytesToBase64, refreshAttachmentCounts, hashBytes } from '@ferry/core';
 import { deliver, TransferCancelled, reportCounts, reportOutcome, errorText, toFerryError, conversationTokens, type DeliveryHooks, type UploadOutcome, type VerifyOutcome, type TransferReport } from '@ferry/transfer';
 import { parseToContent, type CaptureReply, type DeliverReply } from '../lib/messages';
-import { readSettings, resolvedLang, writeSettings } from '../lib/settings';
+import { readSettings, resolvedLang } from '../lib/settings';
+import { uploadGate } from '../lib/upload-gate';
 import { mountMessageButtons } from '../lib/msg-buttons';
 import { platformByUrl } from '../lib/platforms';
 import type { JobSnapshot } from './background';
@@ -20,6 +21,7 @@ import { MATCH_PATTERNS, API_CAPABLE, platformById, cleanTitle } from '../lib/pl
 import { fmtSize } from '../lib/estimate';
 import { overlayHtml, OVERLAY_CSS, type OverlayModel } from '../lib/overlay';
 import { deliveryLine } from '../lib/strings';
+import { t } from '../lib/text';
 
 async function getLang(): Promise<Lang> {
   return resolvedLang(await readSettings(browser.storage.local as never), browser.i18n?.getUILanguage?.());
@@ -253,11 +255,25 @@ function showOverlay(m: Omit<OverlayModel, 'closeLabel' | 'brandIcon'>, lang: La
   }
   const root = overlayHost.shadowRoot!;
   root.innerHTML = `<style>${OVERLAY_CSS}</style>${overlayHtml({ ...m, closeLabel: S.ovClose[lang], brandIcon: browser.runtime.getURL('/icon/48.png' as never) })}`;
-  root.querySelector<HTMLElement>('[data-act="close"]')!.onclick = hideOverlay;
+  root.querySelector<HTMLElement>('[data-act="close"]')!.onclick = () => { answerAsk(false); hideOverlay(); };
+  const okBtn = root.querySelector<HTMLElement>('[data-act="ask-ok"]');
+  if (okBtn) {
+    okBtn.onclick = () => answerAsk(true);
+    root.querySelector<HTMLElement>('[data-act="ask-cancel"]')!.onclick = () => answerAsk(false);
+    okBtn.focus();
+  }
   clearTimeout(overlayTimer);
   if (autoHideMs > 0) overlayTimer = setTimeout(hideOverlay, autoHideMs);
 }
+/** The open question on the card (first-upload confirmation), answered by its buttons, the close button, or an abort. */
+let askResolve: ((ok: boolean) => void) | null = null;
+function answerAsk(ok: boolean) {
+  const r = askResolve;
+  askResolve = null;
+  r?.(ok);
+}
 function hideOverlay() {
+  answerAsk(false);
   clearTimeout(overlayTimer);
   overlayHost?.remove();
   overlayHost = null;
@@ -512,6 +528,18 @@ function looksSignedOut(): boolean {
   return Array.from(document.querySelectorAll<HTMLElement>('button, a')).some((b) => b.offsetParent !== null && SIGN_IN.test((b.innerText ?? '').trim()));
 }
 
+/** The first-upload question on the in-page card; resolves on OK / Cancel / close, or false when the job is aborted. */
+function askOnPage(info: OverlayInfo | undefined, lang: Lang, signal: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    answerAsk(false);
+    askResolve = resolve;
+    signal.addEventListener('abort', () => answerAsk(false), { once: true });
+    const route = info ? { sub: info.title ?? undefined, from: pIcon(info.from), to: pIcon(info.to) } : {};
+    const steps = info ? deliverSteps(info, lang, 'active').map((st, i) => (i === 2 ? { ...st, state: 'wait' as const } : st)) : [];
+    showOverlay({ tone: 'busy', title: S.ovConfirmTitle[lang], ...route, steps, ask: { body: S.uploadNotice[lang], ok: t(lang, 'noticeOk'), cancel: t(lang, 'cancel') }, foot: S.ovConfirmWaiting[lang] }, lang);
+  });
+}
+
 /** Jobs this page is already working on, so a retry message racing the first never uploads twice. */
 const delivering = new Set<string>();
 /** One abort controller per job this page works on; ferry:abort (Cancel in the popup) fires it. */
@@ -525,31 +553,37 @@ async function deliverJob(jobId: string, info?: OverlayInfo): Promise<DeliverRep
   delivering.add(jobId);
   const lang = await getLang();
   const base = info ? { sub: info.title ?? undefined, from: pIcon(info.from), to: pIcon(info.to) } : null;
+  const ctl = new AbortController();
+  controllers.set(jobId, ctl);
   try {
+    // First-upload confirmation (lib/upload-gate), before the job is claimed and before anything is placed.
+    // Every entry point (popup, shortcut, right-click menu, in-page buttons, app pages, retries) delivers here.
+    const allowed = await uploadGate(browser.storage.local as never, () => askOnPage(info, lang, ctl.signal), ctl.signal);
+    if (!allowed) {
+      try { await browser.runtime.sendMessage({ type: 'ferry:cancel', jobId }); } catch { /* background gone; the job times out */ }
+      if (info && base) showOverlay({ tone: 'err', title: lang === 'zh' ? '迁移已取消' : 'Transfer cancelled', ...base, steps: deliverSteps(info, lang, 'fail'), foot: S.ovDeclined[lang] }, lang, 8000);
+      return { status: 'refused', code: 'TRANSFER_CANCELLED' };
+    }
     const claim = (await browser.runtime.sendMessage({ type: 'ferry:claim', jobId, platform: here })) as { ok: true; snapshot: JobSnapshot } | { ok: false; code: string };
     if (!claim?.ok) {
       const code = (claim as { code?: string })?.code ?? 'UNKNOWN';
       if (info && code !== 'ALREADY_DELIVERED') await showDeliverFail(info, code);
       return { status: 'refused', code };
     }
-    const settings = await readSettings(browser.storage.local as never);
-    const firstTime = !settings.uploadNoticeSeen;
-    if (info && base) showOverlay({ tone: 'busy', title: S.ovFerrying[lang](pName(info.to, lang)), ...base, steps: deliverSteps(info, lang, 'active'), foot: firstTime ? S.uploadNotice[lang] : S.ovNeverSends[lang] }, lang);
+    if (info && base) showOverlay({ tone: 'busy', title: S.ovFerrying[lang](pName(info.to, lang)), ...base, steps: deliverSteps(info, lang, 'active'), foot: S.ovNeverSends[lang] }, lang);
     const snap = claim.snapshot;
-    const ctl = new AbortController();
-    controllers.set(jobId, ctl);
     const alive = async () => {
       try { return ((await browser.runtime.sendMessage({ type: 'ferry:alive', jobId })) as { alive?: boolean })?.alive !== false; } catch { return true; }
     };
     const report: TransferReport = await deliver(snap.conv, pageHooks(snap.preface), { lang, includeRaw: snap.includeRaw, partial: snap.partial, sourceTotals: snap.sourceTotals, signal: ctl.signal, alive });
     if (ctl.signal.aborted) throw new TransferCancelled({ filesSubmitted: [], textPlaced: report.target.promptPlaced });
     report.target.platform = here;
-    if (firstTime && report.target.fileState !== 'none') await writeSettings(browser.storage.local as never, { uploadNoticeSeen: true });
     await browser.runtime.sendMessage({ type: 'ferry:report', jobId, report });
     if (info && base) {
       const outcome = reportOutcome(report);
-      const tone = outcome === 'failed' ? 'err' : outcome === 'done' || outcome === 'pending' ? 'ok' : 'err';
-      const title = outcome === 'failed' ? S.ovFailed[lang](pName(info.to, lang)) : outcome === 'partial' ? S.ovPartial[lang](pName(info.to, lang)) : S.ovDone[lang](pName(info.to, lang));
+      // 'done' only when nothing is pending or lost; a pending upload is never shown as arrived.
+      const tone = outcome === 'done' ? 'ok' : outcome === 'pending' || outcome === 'partial' ? 'warn' : 'err';
+      const title = outcome === 'failed' ? S.ovFailed[lang](pName(info.to, lang)) : outcome === 'partial' ? S.ovPartial[lang](pName(info.to, lang)) : outcome === 'pending' ? S.ovPending[lang](pName(info.to, lang)) : S.ovDone[lang](pName(info.to, lang));
       showOverlay({ tone, title, ...base, steps: deliverSteps(info, lang, outcome === 'failed' ? 'fail' : 'done'), foot: deliveryLine(reportCounts(report), report, lang) }, lang, outcome === 'done' ? 15000 : 0);
     }
     return { status: 'done', report };

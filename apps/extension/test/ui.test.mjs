@@ -5,7 +5,7 @@ import { readSettings, writeSettings, orderTargets, defaultTarget, pushRecent, r
 import { parseToBackground, parseToContent } from './.bundles/messages.mjs';
 import { T } from './.bundles/text.mjs';
 import { S, deliveryLine } from './.bundles/strings.mjs';
-import { renderPopup, receiptHtml } from './.bundles/popup-view.mjs';
+import { renderPopup, receiptHtml, receiptStatus } from './.bundles/popup-view.mjs';
 
 function kv(init = {}) {
   const s = { ...init };
@@ -114,10 +114,13 @@ test('receipt: three stages, partial outcome, problem files open with reasons', 
   const html = receiptHtml({ from: 'chatgpt', to: 'claude', title: 'x', report: report(), tokens: 5040, fields: [] }, 'en');
   // First screen: the plain result; the three stages and the numbers fold into "Full receipt".
   assert.match(html, /28 messages placed in Claude/);
-  assert.match(html, /1 file needs adding by hand/);
+  assert.match(html, /1 file was not carried.*by hand before sending/);
   assert.match(html, /<details class="rc-more">/);
-  assert.match(html, /<b class="num">28<\/b>/);
-  assert.match(html, /1<small>\/2<\/small>/);
+  // Per-item status rows, no combined percentage.
+  assert.match(html, /data-state="ok"[^]*?Messages[^]*?28\/28/);
+  assert.match(html, /data-state="lost"[^]*?Files[^]*?1\/2 · 1 not carried/);
+  assert.doesNotMatch(html, /class="ring"|\d+%/);
+  assert.match(html, /data-overall="lost"/);
   assert.match(html, /Read from source/);
   assert.match(html, /Saved locally/);
   assert.match(html, /Delivered to target/);
@@ -131,11 +134,78 @@ test('receipt: a paste never shows files as delivered; capture-only receipt says
   r.target.fileState = 'none';
   r.target.attachments = r.target.attachments.map((a) => ({ ...a, state: 'undelivered', via: 'none', reason: 'text-only' }));
   const html = receiptHtml({ from: 'chatgpt', to: 'claude', title: 'x', report: r, tokens: 10, fields: [] }, 'zh');
-  assert.match(html, /0<small>\/2<\/small>/);
+  assert.match(html, /附件[^]*?0\/2 · 2 个没带上/);
   assert.match(html, /文本粘贴/);
   assert.doesNotMatch(html, /目标页已显示/);
   const saved = receiptHtml({ from: 'kimi', to: null, title: 'y', report: null, tokens: 10, fields: [], capture: { messages: 3, attachments: 0, attachmentsRead: 0, branches: 0, tokens: 10, bytes: 900, partial: false } }, 'en');
   assert.match(saved, /Saved locally/);
+});
+
+test('receipt status: all delivered reads "ready to send"', () => {
+  const r = report();
+  r.target.attachments[1] = { ...r.target.attachments[1], state: 'accepted', via: 'archive', reason: undefined };
+  const st = receiptStatus({ report: r }, 'zh');
+  assert.deepEqual(st.items.map((i) => [i.key, i.state, i.value]), [['messages', 'ok', '28/28'], ['files', 'ok', '2/2'], ['branches', 'ok', '1/1']]);
+  assert.equal(st.overall, 'ready');
+  assert.match(st.line, /可以发送/);
+  const html = receiptHtml({ from: 'chatgpt', to: 'claude', title: 'x', report: r, tokens: 1, fields: [] }, 'en');
+  assert.match(html, /Ready to send/);
+  assert.doesNotMatch(html, /\d+%/);
+});
+
+test('receipt status: pending files are never counted as done', () => {
+  const r = report();
+  r.target.fileState = 'submitted';
+  r.target.attachments = r.target.attachments.map((a) => ({ ...a, state: 'submitted', via: 'archive', reason: undefined }));
+  const st = receiptStatus({ report: r }, 'zh');
+  const files = st.items.find((i) => i.key === 'files');
+  assert.equal(files.state, 'pending');
+  assert.equal(files.value, '2 个待确认');
+  // Messages and branches ride in the same archive file, so they are pending too.
+  assert.equal(st.items.find((i) => i.key === 'messages').state, 'pending');
+  assert.equal(st.overall, 'check');
+  assert.match(st.line, /请检查附件后发送/);
+  assert.doesNotMatch(st.line, /可以发送/);
+  const html = receiptHtml({ from: 'chatgpt', to: 'claude', title: 'x', report: r, tokens: 1, fields: [] }, 'en');
+  assert.match(html, /Check the files before sending/);
+  assert.doesNotMatch(html, /Ready to send|100%/);
+});
+
+test('receipt status: one lost file among many placed messages is still a warning', () => {
+  const r = report();
+  r.source.messages = 1000; r.archive.messages = 1000; r.target.messagesPlaced = 1000;
+  r.target.attachments = [{ key: 'm9/0', filename: 'contract.pdf', messageId: 'm9', read: true, saved: true, state: 'rejected', via: 'archive' }];
+  const st = receiptStatus({ report: r }, 'en');
+  assert.equal(st.items[0].state, 'ok');
+  assert.equal(st.items.find((i) => i.key === 'files').state, 'lost');
+  assert.equal(st.overall, 'lost');
+  assert.equal(st.lost, 1);
+  assert.match(st.line, /Warning: 1 file was not carried/);
+  const html = receiptHtml({ from: 'chatgpt', to: 'claude', title: 'x', report: r, tokens: 1, fields: [] }, 'zh');
+  assert.match(html, /注意：1 个附件没带上/);
+  assert.doesNotMatch(html, /100%|可以发送/);
+});
+
+test('receipt status: pending plus lost shows the worst state (lost)', () => {
+  const r = report();
+  r.target.fileState = 'unverified';
+  r.target.attachments[0] = { ...r.target.attachments[0], state: 'unverified' };
+  const st = receiptStatus({ report: r }, 'en');
+  assert.equal(st.items.find((i) => i.key === 'files').value, '0/2 · 1 pending · 1 not carried');
+  assert.equal(st.overall, 'lost');
+});
+
+test('receipt status: a picked subset is not a loss, and saved-only receipts say saved', () => {
+  const r = report();
+  r.archive.messages = 10; r.target.messagesPlaced = 10;
+  r.target.attachments = [];
+  const st = receiptStatus({ report: r }, 'en');
+  assert.equal(st.items[0].state, 'ok');
+  assert.equal(st.items[0].value, '10/10 · 10 of 28 picked');
+  assert.equal(st.overall, 'ready');
+  const saved = receiptStatus({ report: null, capture: { messages: 3, attachments: 2, attachmentsRead: 1, branches: 0, tokens: 1, bytes: 1, partial: false } }, 'zh');
+  assert.equal(saved.overall, 'saved-partial');
+  assert.equal(saved.items[1].value, '1/2 · 1 个没读到');
 });
 
 test('deliveryLine: honest counts in both languages', () => {

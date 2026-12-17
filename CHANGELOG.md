@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Receipt: the combined percentage ring is gone (it counted pending uploads as done, and one lost file among many messages still rounded to 100%). The receipt now shows one status row per item (messages, files, branches: delivered / pending / not carried) and a final line that follows the worst state: "Check the files before sending" while anything is pending, an explicit warning when anything was lost, "Ready to send" only when everything is delivered. Messages and branches inside a still-uploading archive count as pending. The same receipt is used in the popup, the history and the workspace transfer page.
+- In-page card on the target page: a pending upload now reads "Placed in …, files unconfirmed" (warning tone, stays open) instead of "Arrived".
+- First-upload confirmation now covers every entry point. The keyboard shortcut, right-click menu, in-page Ferry buttons, workspace pages and retries wait for an explicit OK on the target page before the job is claimed or any file is placed (the target site may upload a file as soon as it is attached). Cancel stops the transfer with nothing placed; OK is remembered. The popup still asks up front, through the same shared check.
+
 ## 0.3.0
 
 - Website opens in Chinese at / (English moved to /en/; old /zh/ links redirect), popup images without a version number and no longer cut off at the bottom, no version wording in the features section.

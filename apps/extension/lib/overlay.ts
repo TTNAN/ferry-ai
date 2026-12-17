@@ -11,13 +11,15 @@ import { themeCss, FONT_STACK, SERIF_STACK } from './theme';
 export type StepState = 'done' | 'active' | 'wait' | 'fail';
 
 export interface OverlayModel {
-  tone: 'busy' | 'ok' | 'err';
+  tone: 'busy' | 'ok' | 'warn' | 'err';
   title: string;
   sub?: string;
   from?: { name: string; icon: string };
   to?: { name: string; icon: string };
   steps: { label: string; state: StepState; right?: string }[];
   foot?: string;
+  /** A question the user must answer (first-upload confirmation): body text and two buttons. */
+  ask?: { body: string; ok: string; cancel: string };
   closeLabel: string;
   brandIcon: string;
 }
@@ -35,13 +37,14 @@ export function overlayHtml(m: OverlayModel): string {
   const steps = m.steps
     .map((s) => `<div class="st ${s.state}"><span class="ck">${s.state === 'done' ? CHECK : s.state === 'fail' ? CROSS : ''}</span><span class="lb">${esc(s.label)}</span>${s.right ? `<span class="rt">${esc(s.right)}</span>` : ''}</div>`)
     .join('');
-  return `<div class="card ${m.tone}" data-theme="auto" role="status" aria-live="polite">
+  return `<div class="card ${m.tone}" data-theme="auto" role="${m.ask ? 'alertdialog' : 'status'}" aria-live="polite">
     <div class="hd"><img class="bm" src="${esc(m.brandIcon)}" alt=""><b>Ferry</b><span class="zh">渡</span><span class="sp"></span>
       <button class="x" data-act="close" aria-label="${esc(m.closeLabel)}">${CROSS}</button></div>
     ${route}
     <div class="tt">${esc(m.title)}</div>
     ${m.sub ? `<div class="sub">${esc(m.sub)}</div>` : ''}
     <div class="steps">${steps}</div>
+    ${m.ask ? `<div class="ask"><p>${esc(m.ask.body)}</p><div class="acts"><button class="b pri" data-act="ask-ok">${esc(m.ask.ok)}</button><button class="b" data-act="ask-cancel">${esc(m.ask.cancel)}</button></div></div>` : ''}
     ${m.foot ? `<div class="ft">${esc(m.foot)}</div>` : ''}
   </div>`;
 }
@@ -71,6 +74,14 @@ ${themeCss('.card')}
 .tt{font-size:14.5px;font-weight:650}
 .ok .tt{color:var(--tx)}
 .err .tt{color:var(--bad)}
+.warn .tt{color:var(--warn)}
+.ask{margin-top:8px;display:grid;gap:10px}
+.ask p{margin:0;font-size:12.5px;color:var(--tx2);line-height:1.5}
+.acts{display:flex;gap:8px}
+.b{all:unset;cursor:pointer;height:30px;padding:0 14px;border-radius:9px;display:inline-flex;align-items:center;font-size:12.5px;font-weight:600;color:var(--tx);background:var(--panel);box-shadow:inset 0 0 0 1px var(--line)}
+.b:hover{background:var(--panel2)}
+.b.pri{color:var(--onacc);background:linear-gradient(110deg,var(--acc),var(--acc2));box-shadow:none}
+.b:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
 .sub{font-size:11.5px;color:var(--tx2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .steps{margin-top:8px;display:flex;flex-direction:column}
 .st{display:flex;align-items:center;gap:9px;padding:5px 0;font-size:12.5px}

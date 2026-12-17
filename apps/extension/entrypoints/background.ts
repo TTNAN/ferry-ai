@@ -8,6 +8,7 @@ import { PLATFORMS, MATCH_PATTERNS, platformById, platformByUrl } from '../lib/p
 import { parseToBackground, type CaptureReply, type DeliverReply, type ToBackground } from '../lib/messages';
 import { readSettings, writeSettings, pushRecent, defaultTarget, resolvedLang } from '../lib/settings';
 import { S, type Lang } from '../lib/strings';
+import { uploadAcknowledged } from '../lib/upload-gate';
 
 /**
  * The background runs every transfer as its own job (see @ferry/transfer
@@ -380,6 +381,8 @@ async function runDelivery(job: TransferJob, reuseTabId?: number) {
     }
     if (tabId === undefined) throw new Error('no tab');
     await jobs.bindTarget(job.id, tabId);
+    // The first-upload confirmation (lib/upload-gate) waits on the target page: bring a reused tab to the front so it is seen.
+    if (reuseTabId !== undefined && !(await uploadAcknowledged(kv))) await browser.tabs.update(tabId, { active: true }).catch(() => undefined);
     await waitForComplete(tabId);
   } catch (e) {
     await jobs.fail(job.id, toFerryError(e, 'TARGET_NOT_READY'));
