@@ -3,7 +3,7 @@
  * near-black page, Instrument Serif / Noto Serif SC headlines, one teal accent, the real popup in the hero.
  *
  * Every page is prerendered HTML (English at /, Chinese at /zh/) and works with JavaScript off;
- * there is no script at all except a one-line #zh redirect. Download links come only from
+ * scripts are small and optional (theme, download buttons, hero demo). Download links come only from
  * release.json (npm run release:sync), so the site never offers a version that is not published.
  */
 import { mkdirSync, writeFileSync, cpSync, rmSync, readFileSync } from 'node:fs';
@@ -32,6 +32,8 @@ const ICON = {
   down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
   sun: '<svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
   moon: '<svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+  replay: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
+  share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>',
   send: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
 };
 
@@ -76,12 +78,22 @@ ${lang === 'zh' && page.path === '' ? '<script>if(location.hash==="#en")location
 <nav aria-label="${T('主导航', 'Main')}"><div class="wrap">
   <a class="brand" href="${home}"><img src="/img/logo.png" alt="" width="30" height="30">Ferry <span class="du">渡</span></a>
   <div class="links"><a href="${home}#how">${T('怎么用', 'How it works')}</a><a href="${home}#platforms">${T('支持平台', 'Platforms')}</a><a href="${home}#privacy">${T('隐私', 'Privacy')}</a><a href="${href(lang, 'install/')}">${T('安装', 'Install')}</a></div>
-  <div class="right"><button class="theme" type="button" data-theme-toggle aria-label="${T('切换浅色/深色', 'Toggle light/dark')}" title="${T('切换浅色/深色', 'Light / dark')}">${ICON.sun}${ICON.moon}</button><a class="lang" href="${href(other, page.path)}" hreflang="${other === 'zh' ? 'zh-CN' : 'en'}" lang="${other === 'zh' ? 'zh-CN' : 'en'}">${other === 'zh' ? '中文' : 'English'}</a><a class="btn ghost sm gh" href="${REPO}">GitHub</a><a class="btn solid sm" href="${DL('chrome')}">${T('添加到 Chrome', 'Add to Chrome')}</a></div>
+  <div class="right"><button class="theme" type="button" data-theme-toggle aria-label="${T('切换浅色/深色', 'Toggle light/dark')}" title="${T('切换浅色/深色', 'Light / dark')}">${ICON.sun}${ICON.moon}</button><a class="lang" href="${href(other, page.path)}" hreflang="${other === 'zh' ? 'zh-CN' : 'en'}" lang="${other === 'zh' ? 'zh-CN' : 'en'}">${other === 'zh' ? '中文' : 'English'}</a><a class="btn ghost sm gh" href="${REPO}">GitHub</a><a class="btn solid sm" data-dl href="${DL('chrome')}"><span class="lg">${T('下载 Chrome 版', 'Download for Chrome')}</span><span class="sh">${T('下载', 'Download')}</span></a></div>
 </div></nav>
 <main id="main">
 ${page.body}
-</main>
+</main>${page.path === '' && page.body.includes('data-demo') ? '\n<script src="/demo.js" defer></script>' : ''}
 <footer><div class="wrap"><span>${T('Ferry 渡 · 与各 AI 平台无关联 · © 2026', 'Ferry 渡 · not affiliated with any AI platform · © 2026')}</span><span class="f"><a href="${REPO}">GitHub</a><a href="${href(lang, 'install/')}">${T('安装说明', 'Install guide')}</a><a href="${REPO}/blob/main/docs/store/PRIVACY_POLICY.md">${T('隐私说明', 'Privacy policy')}</a><a href="${REPO}/issues">${T('反馈', 'Feedback')}</a></span></div></footer>
+<script>(function(){var D=${JSON.stringify({ chrome: DL('chrome'), edge: DL('edge'), firefox: DL('firefox') })},N={chrome:'Chrome',edge:'Edge',firefox:'Firefox'},L=${JSON.stringify(lang)},I=${JSON.stringify({ chrome: ICON.chrome, other: ICON.down, share: ICON.share })},u=navigator.userAgent,
+b=u.indexOf('Edg/')>-1?'edge':u.indexOf('Firefox/')>-1?'firefox':'chrome',m=/Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(u)||(navigator.maxTouchPoints>1&&/Macintosh/.test(u)),
+alt=['chrome','edge','firefox'].filter(function(x){return x!==b}),de=document.documentElement,url=location.origin+${JSON.stringify(href(lang, 'install/'))};
+var T=function(z,e){return L==='zh'?z:e};de.classList.add(m?'mobile':'desk-'+b);
+document.querySelectorAll('[data-dl]').forEach(function(a){var lg=a.querySelector('.lg'),sv=a.querySelector('svg');
+ if(!m){a.href=D[b];if(lg)lg.textContent=T('下载 '+N[b]+' 版','Download for '+N[b]);if(sv)sv.outerHTML=b==='chrome'?I.chrome:I.other;return}
+ var share=!!navigator.share;if(lg)lg.textContent=share?T('发送到电脑','Send to my computer'):T('复制下载链接','Copy download link');if(sv)sv.outerHTML=I.share;a.href=url;
+ a.addEventListener('click',function(e){e.preventDefault();if(share){navigator.share({title:'Ferry 渡',text:T('在电脑上打开，安装 Ferry 浏览器插件','Open on a computer to install the Ferry extension'),url:url}).catch(function(){});return}
+  (navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(function(){if(lg)lg.textContent=T('已复制，去电脑上打开','Copied. Open it on a computer')},function(){prompt(T('复制这个链接，在电脑上打开：','Copy this link and open it on a computer:'),url)})})});
+document.querySelectorAll('[data-alt]').forEach(function(a){var x=alt[+a.dataset.alt];a.href=D[x];a.textContent=N[x]})})()</script>
 <script>document.querySelector('[data-theme-toggle]').addEventListener('click',function(){var d=document.documentElement,n=d.dataset.theme==='dark'?'light':'dark';d.dataset.theme=n;try{localStorage.setItem('ferry-site-theme',n)}catch(e){}})</script>
 </body>
 </html>
@@ -108,19 +120,19 @@ function home(lang: Lang): Page {
     <p class="kicker">Ferry <b>渡</b> · ${T('开源浏览器插件', 'open-source browser extension')}</p>
     <h1 class="serif">${T('把这段对话<br><em>渡</em>到另一个 AI', 'Take this chat<br>to <em>another AI.</em>')}</h1>
     <p class="lede">${T('Ferry 把你正在聊的这段对话，连同消息、附件和分支一起打包，放进另一个 AI 的输入框。点一下，你自己按发送。', 'Ferry packs up the conversation you are in, messages, files and branches, and lays it in another AI’s composer. One click. You press send.')}</p>
-    <div class="ctas"><a class="btn solid" href="${DL('chrome')}">${ICON.chrome}${T('添加到 Chrome', 'Add to Chrome')}</a><a class="btn ghost" href="#how">${T('看看怎么用', 'See how it works')}${ICON.arrow}</a></div>
-    <p class="meta">${T(`也支持 <a href="${DL('edge')}">Edge</a> 和 <a href="${DL('firefox')}">Firefox</a> · 免费 · 任意对话里按 <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>F</kbd>`, `Also for <a href="${DL('edge')}">Edge</a> and <a href="${DL('firefox')}">Firefox</a> · free · <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>F</kbd> from any chat`)}</p>
+    <div class="ctas"><a class="btn solid" data-dl href="${DL('chrome')}">${ICON.chrome}<span class="lg">${T('下载 Chrome 版', 'Download for Chrome')}</span></a><a class="btn ghost" href="#how">${T('看看怎么用', 'See how it works')}${ICON.arrow}</a></div>
+    <p class="meta"><span class="desk">${T(`也支持 <a data-alt="0" href="${DL('edge')}">Edge</a> 和 <a data-alt="1" href="${DL('firefox')}">Firefox</a> · 免费 · 任意对话里按 <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>F</kbd>`, `Also for <a data-alt="0" href="${DL('edge')}">Edge</a> and <a data-alt="1" href="${DL('firefox')}">Firefox</a> · free · <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>F</kbd> from any chat`)}</span><span class="mob">${T('Ferry 是电脑浏览器插件，请在电脑上的 Chrome、Edge 或 Firefox 里安装。', 'Ferry is a desktop browser extension. Install it in Chrome, Edge or Firefox on a computer.')}</span></p>
   </div>
-  <div class="stage">
+  <div class="stage" data-demo>
     <div class="glow"></div>
-    <div class="win l" aria-hidden="true">
-      <div class="bar"><img src="/img/p/chatgpt.png" alt="" width="20" height="20">chatgpt.com</div>
-      <div class="body"><div class="b u">${T('帮我把英伟达 Q3 财报整理成表格。', 'Break down NVIDIA’s Q3 earnings into a table.')}</div><div class="b">${T('数据中心收入是主角，同比大幅增长，毛利率维持在七成以上……', 'Data-center revenue was the story: up sharply year on year, with margins holding in the mid-70s…')}</div><div class="b u">${T('再和上个季度的指引对比一下。', 'Now compare guidance with last quarter.')}</div><div class="b s" style="width:70%"></div><div class="b s" style="width:50%"></div></div>
+    <div class="win l">
+      <div class="bar"><img src="/img/p/chatgpt.png" alt="" width="20" height="20"><span class="host">chatgpt.com</span><span class="srcs" role="group" aria-label="${T('选择来源', 'Pick a source')}">${(['chatgpt', 'gemini', 'deepseek', 'kimi'] as const).map((k) => `<button type="button" data-src="${k}" aria-pressed="${k === 'chatgpt'}" title="${name(k)}" aria-label="${name(k)}"><img src="/img/p/${k}.png" alt="" width="18" height="18"></button>`).join('')}</span></div>
+      <div class="body" aria-hidden="true"><div class="b u">${T('帮我把英伟达 Q3 财报整理成表格。', 'Break down NVIDIA’s Q3 earnings into a table.')}</div><div class="b">${T('数据中心收入是主角，同比大幅增长，毛利率维持在七成以上……', 'Data-center revenue was the story: up sharply year on year, with margins holding in the mid-70s…')}</div><div class="b u">${T('再和上个季度的指引对比一下。', 'Now compare guidance with last quarter.')}</div><div class="b s" style="width:70%"></div><div class="b s" style="width:50%"></div></div>
     </div>
-    <div class="win r" aria-hidden="true">
+    <div class="win r" aria-hidden="true"><span class="sendtip">${T('你自己按发送', 'You press send')}</span>
       <div class="bar"><img src="/img/p/claude.png" alt="" width="20" height="20">claude.ai</div>
       <div class="body"><div class="b s" style="width:55%"></div><div class="b s" style="width:38%;align-self:flex-end"></div></div>
-      <div class="compose"><span class="chip"><i></i>nvidia-q3.aictx.zip · ${T('28 条消息', '28 messages')}</span><div class="t">${T('这是从 ChatGPT 带来的对话，存档已附上，请接着……', 'Continuing a conversation from ChatGPT. The archive is attached…')}</div><div class="send">${ICON.send}</div></div>
+      <div class="compose"><span class="ph">${T('回复 Claude…', 'Reply to Claude…')}</span><span class="chip"><i></i><span class="f">nvidia-q3.aictx.zip · ${T('28 条消息', '28 messages')}</span></span><div class="t">${T('这是从 ChatGPT 带来的对话，存档已附上，请接着……', 'Continuing a conversation from ChatGPT. The archive is attached…')}</div><div class="send">${ICON.send}</div></div>
     </div>
     <svg class="river" viewBox="0 0 1180 620" preserveAspectRatio="none" aria-hidden="true">
       <defs><linearGradient id="rg" x1="0" x2="1"><stop offset="0" stop-color="#3ad6b8" stop-opacity="0"/><stop offset=".25" stop-color="#3ad6b8" stop-opacity=".7"/><stop offset=".75" stop-color="#3ad6b8" stop-opacity=".7"/><stop offset="1" stop-color="#3ad6b8" stop-opacity="0"/></linearGradient></defs>
@@ -129,6 +141,7 @@ function home(lang: Lang): Page {
     <span class="tag tl" aria-hidden="true">${T('从', 'FROM')} · CHATGPT</span>
     <span class="tag tr" aria-hidden="true">${T('到', 'TO')} · CLAUDE</span>
     ${['light', 'dark'].map((th) => `<img class="popup th-${th}" ${th === 'light' ? 'fetchpriority="high"' : 'loading="lazy"'} src="/img/home-${th}-${lang}.webp" width="360" height="691" alt="${T('Ferry 弹窗：当前对话、目标平台和“带到 Claude”按钮', 'The Ferry popup: the current chat, target platforms and the Take it to Claude button')}">`).join('')}
+    <div class="demo-ctl"><span class="hint">${T("左边换来源，点弹窗里的按钮试试", "Switch the source on the left, then press the button")}</span><span class="hint-m">${T("点弹窗里的按钮试试", "Press the button to try it")}</span><button type="button" class="replay" data-replay>${ICON.replay}${T('重新播放', 'Play again')}</button></div>
   </div>
 </header>
 
@@ -171,7 +184,7 @@ function home(lang: Lang): Page {
 
 <section class="end"><div class="wrap">
   <h2 class="serif">${T('你的对话，<br><em>值得被带走。</em>', 'Your conversation<br><em>deserves to travel.</em>')}</h2>
-  <div class="ctas"><a class="btn solid" href="${DL('chrome')}">${ICON.chrome}${T('添加到 Chrome', 'Add to Chrome')}</a><a class="btn ghost" href="${DL('edge')}">Edge</a><a class="btn ghost" href="${DL('firefox')}">Firefox</a></div>
+  <div class="ctas"><a class="btn solid" data-dl href="${DL('chrome')}">${ICON.chrome}<span class="lg">${T('下载 Chrome 版', 'Download for Chrome')}</span></a><a class="btn ghost" data-alt="0" href="${DL('edge')}">Edge</a><a class="btn ghost" data-alt="1" href="${DL('firefox')}">Firefox</a></div>
   <p class="meta">${T(`免费 · GPL-3.0 开源 · <a href="${href(lang, 'install/')}">安装说明</a>`, `Free · open source under GPL-3.0 · <a href="${href(lang, 'install/')}">Install guide</a>`)}</p>
 </div></section>`;
   return { path: '', title: T('Ferry 渡 · 把这段对话渡到另一个 AI', 'Ferry — Take this chat to another AI'), desc: T('开源浏览器插件：把 AI 对话连同消息、附件和分支带到另一个 AI，本地处理，你自己按发送。', 'Open-source browser extension that takes an AI conversation, with its messages, files and branches, to another AI. Local only; you press send.'), body };

@@ -211,3 +211,56 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.88em;color:var
 html[data-theme=dark] .theme .sun{display:none}html:not([data-theme=dark]) .theme .moon{display:none}
 html[data-theme=dark] .th-light{display:none!important}html:not([data-theme=dark]) .th-dark{display:none!important}
 .win.l{opacity:.75}
+
+/* hero demo (live popup + the two windows, only with JavaScript) */
+.win .bar .host{flex:1}
+.srcs{display:none;gap:4px}
+.stage.live .srcs{display:flex}
+.srcs button{width:30px;height:30px;border-radius:9px;border:1px solid transparent;background:none;display:grid;place-items:center;cursor:pointer;opacity:.5;transition:opacity .2s,border-color .2s,background .2s}
+.srcs button img{width:18px;height:18px;border-radius:5px}
+.srcs button:hover,.srcs button:focus-visible{opacity:1}
+.srcs button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.srcs button[aria-pressed=true]{opacity:1;border-color:var(--line);background:var(--chip)}
+.stage.live .win.l{transition:opacity .3s}.stage.live .win.l:hover,.stage.run:not(.done) .win.l{opacity:1}
+.stage.run:not(.placed) .win.l .b:not(.s){animation:dm-read 1.2s ease-in-out 2}
+@keyframes dm-read{50%{box-shadow:0 0 0 2px rgba(58,214,184,.45)}}
+.compose .ph{display:none;font-size:13.5px;color:var(--dim);padding:4px 0 2px}
+.stage.live .compose{transition:border-color .4s}
+.stage.live:not(.placed) .compose{border-color:var(--line)}
+.stage.live:not(.placed) .compose .ph{display:block}
+.stage.live:not(.placed) .chip,.stage.live:not(.typed) .compose .t{display:none}
+.stage.live.placed .chip{animation:dm-in .45s cubic-bezier(.2,.8,.2,1)}
+.stage.live.typed .compose .t{animation:dm-type .7s steps(18) both;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:330px}
+@keyframes dm-in{from{opacity:0;transform:translateY(8px) scale(.96)}}
+@keyframes dm-type{from{max-width:0}}
+.compose .send{transition:box-shadow .4s,background .4s}
+.stage.ready .compose .send{background:var(--acc);box-shadow:0 0 0 7px rgba(58,214,184,.22)}
+.sendtip{position:absolute;right:20px;bottom:96px;font-size:12px;color:var(--acc);opacity:0;transform:translateY(4px);transition:opacity .4s,transform .4s;z-index:1}
+.stage.ready .sendtip{opacity:1;transform:none}
+.parcel{position:absolute;left:0;top:0;offset-rotate:0deg;offset-anchor:center;pointer-events:none;z-index:2}
+.parcel.msg{width:26px;height:10px;border-radius:6px;background:var(--acc);opacity:.85}
+.parcel.file{padding:4px 10px;border-radius:999px;background:var(--bg2);border:1px solid var(--line);font-size:11.5px;color:var(--ink);white-space:nowrap;box-shadow:0 6px 16px -8px rgba(20,35,80,.35)}
+.popup.live{box-shadow:none;border-radius:0;z-index:3}
+.demo-ctl{display:none}
+.stage.live .demo-ctl{display:flex;position:absolute;left:50%;bottom:0;transform:translateX(-50%);gap:12px;align-items:center;font-size:13px;color:var(--dim);white-space:nowrap;min-height:34px}
+.demo-ctl .hint-m{display:none}
+.replay{display:none;align-items:center;gap:7px;height:34px;padding:0 14px;border-radius:999px;border:1px solid var(--ghost-line);background:none;color:var(--ink);font:inherit;font-size:13.5px;cursor:pointer}
+.replay:hover{border-color:var(--ghost-hover)}.replay:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+.replay svg{width:14px;height:14px}
+.stage.run .hint{display:none}.stage.done .replay{display:inline-flex}
+@media (max-width:1180px){
+  .stage.live .demo-ctl{position:static;transform:none;justify-content:center;margin-top:22px}
+  .demo-ctl .hint{display:none}.demo-ctl .hint-m{display:inline}.stage.run .hint-m{display:none}
+  .popup.live{margin:0 auto}
+}
+@media (prefers-reduced-motion:reduce){.stage .win .b,.stage .chip,.stage .compose .t{animation:none!important}}
+
+/* download buttons: browser-aware, phones get a link to send to a computer */
+.sh,.mob{display:none}
+.mobile .hero .desk{display:none}.mobile .mob{display:inline}
+.mobile nav [data-dl]{display:none}
+@media (max-width:420px){nav .lg{display:none}nav .sh{display:inline}}
+
+/* privacy promises: three columns that fit on tablets */
+.promises{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:1100px){.promise{padding-right:20px}.promise + .promise{padding-left:20px}.promise h3{white-space:normal;font-size:clamp(24px,3.2vw,34px)}}

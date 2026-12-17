@@ -16,8 +16,10 @@ SRC = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser('~/.fonts')
 text = ''
 for f in glob.glob(os.path.join(DIST, '**/*.html'), recursive=True):
     s = open(f, encoding='utf-8').read()
-    s = re.sub(r'<style>.*?</style>|<script>.*?</script>', '', s, flags=re.S)
+    s = re.sub(r'<style>.*?</style>', '', s, flags=re.S)  # inline scripts stay: the download buttons write Chinese labels
     text += html.unescape(re.sub(r'<[^>]+>', ' ', s))
+# Chinese the hero demo writes into the page (its zh strings are the first argument of T(...)).
+text += ''.join(re.findall(r"T\('([^']*)'", open(os.path.join(ROOT, 'apps/website/src/demo.ts'), encoding='utf-8').read()))
 # ASCII + common CJK punctuation, so small edits do not fall back mid-sentence.
 chars = set(text) | set(chr(c) for c in range(0x20, 0x7f)) | set('，。、：；？！“”‘’（）《》·…—「」')
 chars = ''.join(sorted(c for c in chars if not c.isspace()))

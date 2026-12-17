@@ -2,11 +2,11 @@
 
 Serves dist locally, opens every page at widths 320-2560 in English and
 Chinese, checks for horizontal overflow, text overflowing its box, empty or
-broken internal links, the plain-link language switch, the skip link and the
+broken internal links, the plain-link language switch (Chinese at /, English at /en/), the skip link and the
 favicon, and saves screenshots. Also renders the Open Graph images into
 apps/website/public (rebuild afterwards to copy them into dist). Run after `npm run build -w apps/website`:
 
-    python3 tools/website/check.py [--shots DIR]
+    python3 tools/website/check.py [--shots DIR] [--no-og]   (CHROME_PATH=... to use a specific browser)
 """
 import functools, http.server, json, os, sys, threading
 from playwright.sync_api import sync_playwright
@@ -58,11 +58,13 @@ def main():
     srv, base = serve()
     problems, links = [], []
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        exe = os.environ.get('CHROME_PATH')
+        b = p.chromium.launch(executable_path=exe, args=['--no-sandbox']) if exe else p.chromium.launch()
         ctx = b.new_context(color_scheme='dark', reduced_motion='reduce')
         page = ctx.new_page()
-        for lang in ['en', 'zh']:
-            og(page, base, lang)
+        if '--no-og' not in sys.argv:
+            for lang in ['en', 'zh']:
+                og(page, base, lang)
         pg = ctx.new_page()
         for path in PAGES:
             for w in WIDTHS:
@@ -72,8 +74,8 @@ def main():
                 r = pg.evaluate(OVERFLOW_JS)
                 if r['hscroll'] or r['clipped']:
                     problems.append({'page': path, 'width': w, **r})
-                if path in ('/', '/zh/') and w in (375, 1024, 1440):
-                    pg.screenshot(path=os.path.join(SHOTS, f"{'zh' if path.startswith('/zh') else 'en'}-{w}.png"), full_page=True)
+                if path in ('/', '/en/') and w in (375, 1024, 1440):
+                    pg.screenshot(path=os.path.join(SHOTS, f"{'en' if path.startswith('/en') else 'zh'}-{w}.png"), full_page=True)
             for l in pg.evaluate(LINKS_JS):
                 h = l['href'] or ''
                 if not h or h == '#':
@@ -85,13 +87,13 @@ def main():
                     except Exception as e:
                         problems.append({'page': path, 'broken': h, 'error': str(e)})
                 links.append(h)
-        # Language switch works by plain links, with or without JavaScript.
+        # Language switch works by plain links, with or without JavaScript: Chinese at /, English at /en/.
         pg.set_viewport_size({'width': 390, 'height': 844})
         pg.goto(base + '/')
         pg.click('a.lang')
-        to_zh = pg.url.endswith('/zh/')
+        to_en = pg.url.endswith('/en/')
         pg.click('a.lang')
-        to_en = pg.url.rstrip('/').endswith(base.split('//')[1]) or pg.url.endswith(':%s/' % srv.server_address[1])
+        to_zh = pg.url == base + '/'
         # Keyboard: the first Tab lands on the skip link, which becomes visible.
         pg.set_viewport_size({'width': 1280, 'height': 900})
         pg.goto(base + '/')
