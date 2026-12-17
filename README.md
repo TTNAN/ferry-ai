@@ -15,7 +15,7 @@
 
 **把这段对话，渡到另一个 AI。**
 
-> 最新版本 **v0.3.0**，在 [Releases](https://github.com/TTNAN/ferry-ai/releases/latest) 下载 Chrome、Edge、Firefox 安装包。附件是否送到以回执为准。
+> 最新版本 **v0.3.1**，在 [Releases](https://github.com/TTNAN/ferry-ai/releases/latest) 下载 Chrome、Edge、Firefox 安装包。附件是否送到以回执为准。
 
 把正在进行的对话带到另一个 AI：保留消息、附件和上下文，接着刚才的思路继续。Ferry 是一个开源浏览器扩展，支持 ChatGPT、Claude、Gemini、DeepSeek、Kimi、豆包、元宝、Grok 等平台。
 

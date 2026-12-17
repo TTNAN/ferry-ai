@@ -15,7 +15,7 @@
 
 **Take this chat to another AI.**
 
-> Latest version: **v0.3.0**. Download the Chrome, Edge and Firefox packages from [Releases](https://github.com/TTNAN/ferry-ai/releases/latest). The receipt is the source of truth for attachments.
+> Latest version: **v0.3.1**. Download the Chrome, Edge and Firefox packages from [Releases](https://github.com/TTNAN/ferry-ai/releases/latest). The receipt is the source of truth for attachments.
 
 Take an ongoing conversation to another AI with its messages, files and context, and continue where you left off. Ferry is an open-source browser extension for ChatGPT, Claude, Gemini, DeepSeek, Kimi, Doubao, Yuanbao and Grok.
 
