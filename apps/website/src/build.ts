@@ -152,7 +152,7 @@ function home(lang: Lang): Page {
     <p class="sub">${T('全部在你的浏览器里完成，用的是你自己的登录。', 'Everything runs in your browser, under your own login.')}</p>
     <ol class="steps">${steps}</ol>
   </div>
-  ${['light', 'dark'].map((th) => `<img class="shot th-${th}" src="/img/receipt-${th}-${lang}.webp" width="360" height="559" loading="lazy" alt="${T('迁移回执：100% 已放入 Claude，逐项列出消息和附件', 'Transfer receipt: 100% placed in Claude, messages and files listed item by item')}">`).join('')}
+  ${['light', 'dark'].map((th) => `<img class="shot th-${th}" src="/img/receipt-${th}-${lang}.webp" width="360" height="607" loading="lazy" alt="${T('迁移回执：消息、附件和分支逐项列出状态', 'Transfer receipt: messages, files and branches, each with its own status')}">`).join('')}
 </div></section>
 
 <section><div class="wrap">
